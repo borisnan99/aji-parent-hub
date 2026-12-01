@@ -315,7 +315,7 @@ function Leaderboard({profile}){
     if(r==='week'){const day=(now.getDay()+6)%7;const mon=new Date(now);mon.setDate(now.getDate()-day);const fri=new Date(mon);fri.setDate(mon.getDate()+4);return [iso(mon),iso(fri)]}
     const [yy,mm]=r.split('-').map(Number);const first=new Date(yy,mm-1,1);const last=new Date(yy,mm,0);return [iso(first),iso(last)]}
   function monthOpts(){const now=new Date();const o=[];let y=2026,m=8;while(y<now.getFullYear()||(y===now.getFullYear()&&m<=now.getMonth())){o.push([y+'-'+String(m+1).padStart(2,'0'),new Date(y,m,1).toLocaleDateString('en-GB',{month:'short'})]);m++;if(m>11){m=0;y++}}return o}
-  async function fetchAll(from,to){let all=[],off=0;while(true){const {data,error}=await sb.from('attendance').select('class_id,pupil_id,status,on_date,phase').in('phase',['morning','afternoon']).gte('on_date',from).lte('on_date',to).range(off,off+999);if(error||!data||!data.length)break;all=all.concat(data);if(data.length<1000)break;off+=1000}return all}
+  async function fetchAll(from,to){let all=[],off=0;while(true){const {data,error}=await sb.from('attendance').select('class_id,pupil_id,status,on_date,phase').in('phase',['morning','afternoon','p1','p2','p3','p4']).gte('on_date',from).lte('on_date',to).range(off,off+999);if(error||!data||!data.length)break;all=all.concat(data);if(data.length<1000)break;off+=1000}return all}
   async function load(){setData(null)
     const [from,to]=bounds(range)
     const [{data:cls},{data:pus},att]=await Promise.all([
@@ -2339,6 +2339,8 @@ function RegisterAssign(){
     ${toast&&html`<div style=${{position:'fixed',left:'50%',bottom:24,transform:'translateX(-50%)',background:'#0E1D38',color:'#fff',padding:'10px 16px',borderRadius:999,fontSize:14}}>${toast}</div>`}
   </div>`}
 
+const ATT_SESS_LABEL={morning:'Morning',p1:'Period 1',p2:'Period 2',p3:'Period 3',p4:'Period 4',afternoon:'Afternoon',evening:'Evening (6-8)',night:'Night'};
+function sessLbl(s){return ATT_SESS_LABEL[s]||s}
 function Attendance({profile}){
   const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
   const [date,setDate]=useState(today)
@@ -2365,13 +2367,13 @@ function Attendance({profile}){
   useEffect(()=>{loadRecords();setReg(null)},[date,session])
   useEffect(()=>{const ch=sb.channel('att-'+date+'-'+session).on('postgres_changes',{event:'*',schema:'parent_hub',table:'attendance',filter:'on_date=eq.'+date},()=>loadRecords()).subscribe();return()=>sb.removeChannel(ch)},[date,session])
   const isFull=profile.role==='admin'||(access&&access.is_full)
-  const canSess=s=>isFull||(s==='morning'?myClasses.length>0:s==='afternoon'?(access&&access.reg_afternoon):s==='evening'?(access&&access.reg_evening):(access&&access.reg_night))
-  useEffect(()=>{if(access!==null){const first=['morning','afternoon','evening','night'].find(canSess);if(first&&!canSess(session))setSession(first)}},[access,myClasses])
+  const canSess=s=>isFull||(s==='morning'?myClasses.length>0:(s==='p1'||s==='p2'||s==='p3'||s==='p4')?(access&&access.reg_afternoon):s==='evening'?(access&&access.reg_evening):(access&&access.reg_night))
+  useEffect(()=>{if(access!==null){const first=['morning','p1','p2','p3','p4','evening','night'].find(canSess);if(first&&!canSess(session))setSession(first)}},[access,myClasses])
   const yearOrder=['Year 7','Year 8','Year 9','Year 10','Year 11','Post-16','Over-18']
   function registers(){
     if(!pupils)return []
     if(session==='morning'){const cs=isFull?classes:classes.filter(c=>myClasses.includes(c.id));return cs.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>({key:c.id,name:c.name,ids:enrol[c.id]||[]}))}
-    if(session==='afternoon'){const ys=[...new Set(pupils.map(p=>p.academic_year).filter(Boolean))].sort((a,b)=>yearOrder.indexOf(a)-yearOrder.indexOf(b))
+    if(['p1','p2','p3','p4'].includes(session)){const ys=[...new Set(pupils.map(p=>p.academic_year).filter(Boolean))].sort((a,b)=>yearOrder.indexOf(a)-yearOrder.indexOf(b))
       return ys.map(y=>({key:y,name:y,ids:pupils.filter(p=>p.academic_year===y).map(p=>p.id)}))}
     const bd=pupils.filter(p=>p.boarding_status==='Boarding').map(p=>p.id)
     return [{key:'boarders',name:session==='evening'?'Mutala (boarders)':'Night register (boarders)',ids:bd}]
@@ -2380,9 +2382,9 @@ function Attendance({profile}){
   const current=regs.find(r=>r.key===reg)||null
   const byId={};(pupils||[]).forEach(p=>byId[p.id]=p)
   const statusOf=id=>(rec[id]&&rec[id].status)||'present'
-  const LATE_CUTOFF={morning:'08:20',afternoon:'13:15',evening:'18:05'}
+  const LATE_CUTOFF={morning:'08:20',p1:'13:20',p2:'14:05',p3:'15:20',evening:'18:05'}
   function minsLate(){const c=LATE_CUTOFF[session];if(!c)return 1;const p=c.split(':');const cut=new Date();cut.setHours(+p[0],+p[1],0,0);return Math.max(1,Math.round((Date.now()-cut.getTime())/60000))}
-  function toggle(id){setRec(r=>{const cur=(r[id]&&r[id].status)||'present';const nx=cur==='present'?'late':cur==='late'?'absent':'present';return {...r,[id]:{...(r[id]||{}),status:nx}}})}
+  function toggle(id){setRec(r=>{const cur=(r[id]&&r[id].status)||'present';const nx=session==='p4'?(cur==='present'?'absent':'present'):(cur==='present'?'late':cur==='late'?'absent':'present');return {...r,[id]:{...(r[id]||{}),status:nx}}})}
   const allIds=[...new Set(regs.flatMap(r=>r.ids))]
   const sTotal=allIds.length,sAbsent=allIds.filter(id=>statusOf(id)==='absent').length,sLate=allIds.filter(id=>statusOf(id)==='late').length,sPresent=sTotal-sAbsent-sLate
   async function save(){if(!current)return;setBusy(true)
@@ -2439,7 +2441,7 @@ function Attendance({profile}){
     const abbr=a=>!a?'':a.status==='present'?'P':a.status==='late'?'L':a.status==='excused'?'E':(a.absence_code||'A')
     const mLbl=new Date(y,m,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'})
     const head=['Pupil','Year',...dates.map(dt=>new Date(dt+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short'})),'Present','Late','Absent','Attendance %']
-    const rows=[['Register: '+current.name+' — '+mLbl+' ('+session+')'],['Key: P=Present, L=Late, A=Absent, E=Excused · codes shown for coded absences'],[],head]
+    const rows=[['Register: '+current.name+' — '+mLbl+' ('+sessLbl(session)+')'],['Key: P=Present, L=Late, A=Absent, E=Excused · codes shown for coded absences'],[],head]
     current.ids.map(id=>byId[id]).filter(Boolean).sort((a,b)=>(a.last_name||'').localeCompare(b.last_name||'')).forEach(p=>{
       let pres=0,late=0,abs=0,marks=0
       const cells=dates.map(dt=>{const a=mp[p.id+'|'+dt];if(a){marks++;if(a.status==='present')pres++;else if(a.status==='late')late++;else if(a.status==='absent')abs++}return abbr(a)})
@@ -2447,7 +2449,7 @@ function Attendance({profile}){
       rows.push([p.first_name+' '+p.last_name,p.academic_year||'',...cells,pres,late,abs,pct])})
     const csv=rows.map(r=>r.map(x=>'"'+(x==null?'':x).toString().replace(/"/g,'""')+'"').join(',')).join(String.fromCharCode(10))
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='register_'+current.name.replace(/[^a-z0-9]+/gi,'_')+'_'+from.slice(0,7)+'.csv';a.click();URL.revokeObjectURL(url)}
-  const SESS=[['morning','Morning'],['afternoon','Afternoon'],['evening','Evening (6-8)'],['night','Night']]
+  const SESS=[['morning','Morning'],['p1','Period 1'],['p2','Period 2'],['p3','Period 3'],['p4','Period 4'],['evening','Evening (6-8)'],['night','Night']]
   const list=current?current.ids.map(id=>byId[id]).filter(Boolean).filter(p=>(p.first_name+' '+p.last_name).toLowerCase().includes(q.toLowerCase())):[]
   const absentees=current?current.ids.map(id=>byId[id]).filter(p=>p&&statusOf(p.id)==='absent'):[]
   return html`<div>
@@ -2458,13 +2460,13 @@ function Attendance({profile}){
       ${SESS.filter(([k])=>canSess(k)).map(([k,lbl])=>html`<button key=${k} class="chip ${session===k?'on':''}" onClick=${()=>setSession(k)}>${lbl}</button>`)}
     </div>
     <div class="card" style=${{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 16px',marginTop:12,background:C.navy,color:'#fff',border:'none'}}>
-      <div><div style=${{fontSize:11,color:'#AEBAD0'}}>In - ${session}${session==='evening'||session==='night'?' (boarders)':''}</div><div class="serif" style=${{fontSize:24,fontWeight:700}}>${sTotal-sAbsent} / ${sTotal}</div></div>
+      <div><div style=${{fontSize:11,color:'#AEBAD0'}}>In - ${sessLbl(session)}${session==='evening'||session==='night'?' (boarders)':''}</div><div class="serif" style=${{fontSize:24,fontWeight:700}}>${sTotal-sAbsent} / ${sTotal}</div></div>
       <div style=${{textAlign:'center'}}><div style=${{fontSize:11,color:'#AEBAD0'}}>Late</div><div class="serif" style=${{fontSize:24,fontWeight:700,color:'#E9C46A'}}>${sLate}</div></div>
       <div style=${{textAlign:'right'}}><div style=${{fontSize:11,color:'#AEBAD0'}}>Absent</div><div class="serif" style=${{fontSize:24,fontWeight:700,color:C.goldSoft}}>${sAbsent}</div></div>
     </div>
     ${pupils===null&&html`<div class="muted" style=${{marginTop:12}}>Loading...</div>`}
     ${pupils&&!current&&html`<div style=${{marginTop:12}}>
-      <div class="muted" style=${{fontSize:12,marginBottom:8}}>${session==='morning'?'Pick a class to take its register:':session==='afternoon'?'Pick a year group:':'Register:'}</div>
+      <div class="muted" style=${{fontSize:12,marginBottom:8}}>${session==='morning'?'Pick a class to take its register:':(['p1','p2','p3','p4'].includes(session))?'Pick a year group:':'Register:'}</div>
       ${regs.map(r=>{const ab=r.ids.filter(id=>statusOf(id)==='absent').length
         return html`<div key=${r.key} class="card" style=${{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 14px',marginBottom:8,cursor:'pointer'}} onClick=${()=>{setReg(r.key);setView('mark')}}>
           <div><b>${r.name}</b><div class="muted" style=${{fontSize:11}}>${r.ids.length} pupils${ab?' - '+ab+' absent':''}</div></div><span class="muted">›</span></div>`})}
@@ -2477,7 +2479,7 @@ function Attendance({profile}){
       <div style=${{display:'flex',gap:8,marginBottom:10}}>${['mark','absentees'].map(v=>html`<button key=${v} class="chip ${view===v?'on':''}" onClick=${()=>setView(v)}>${v==='mark'?'Mark':'Absentees & codes'}</button>`)}</div>
       ${view==='mark'&&html`<div>
         <input class="in" placeholder="Search..." value=${q} onInput=${e=>setQ(e.target.value)} style=${{marginBottom:10}}/>
-        <div class="muted" style=${{fontSize:11,marginBottom:8}}>Everyone starts present - tap to cycle Present → Late → Absent, then Save. Marking a pupil Late alerts their parents automatically.</div>
+        <div class="muted" style=${{fontSize:11,marginBottom:8}}>${session==='p4'?'Everyone starts present - tap to cycle Present → Absent, then Save. (Period 4 has no late — namaz in between.)':'Everyone starts present - tap to cycle Present → Late → Absent, then Save. Marking a pupil Late alerts their parents automatically.'}</div>
         ${list.map(p=>{const st=statusOf(p.id);const sc=st==='absent'?{bg:C.urgentSoft,fg:C.urgent,t:'Absent'}:st==='late'?{bg:'#FBECC9',fg:'#8A6D1B',t:'Late'}:{bg:'#E5EEE7',fg:C.green,t:'Present'}
           return html`<div key=${p.id} class="card" style=${{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'8px 12px',marginBottom:6,cursor:'pointer'}} onClick=${()=>toggle(p.id)}>
             <div><b>${p.first_name} ${p.last_name}</b><div class="muted" style=${{fontSize:11}}>${p.academic_year||'-'}</div></div>
