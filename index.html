@@ -1595,7 +1595,7 @@ function SickBay({profile,fire}){
     setPrBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire(status==='given'?'Pain relief recorded + logged':'Recorded: not given');setPr({status:'',med:'',dose:''});openEp(openId)}
   async function changeOutcome(k){if(!detail||k===detail.episode.action)return;setBusy(true)
     const {data,error}=await sb.functions.invoke('illness',{body:{action:'edit',episode_id:openId,ep_action:k}})
-    setBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Outcome changed to '+actLabel(k));openEp(openId);loadEps()}
+    setBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Outcome: '+actLabel(k)+((data&&data.parent_notified)?' · parent notified':''));openEp(openId);loadEps()}
   function dayReport(){if(!detail)return;const ep=detail.episode;const evs=detail.events||[]
     const w=window.open('','_blank');if(!w){fire('Allow pop-ups to download the report');return}
     const tf=t=>{try{return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}catch(e){return''}}
@@ -1640,7 +1640,7 @@ function SickBay({profile,fire}){
       </div>
       <div class="card" style=${{padding:'12px 14px',margin:'10px 0'}}>
         <div class="serif" style=${{color:C.navy,fontWeight:700}}>Outcome</div>
-        <div class="muted" style=${{fontSize:11,marginTop:2}}>Change it if your decision changes through the day. This updates the record; it does not send a new message to the parent.${'  '}Pharmacy First opens the panel below to send the medication.</div>
+        <div class="muted" style=${{fontSize:11,marginTop:2}}>Change it if your decision changes through the day. Sent home and Pharmacy First message the parent. The other changes update the record only.</div>
         <div style=${{display:'flex',gap:6,marginTop:8,flexWrap:'wrap'}}>${SICK_ACTIONS.map(([k,l])=>html`<button key=${k} class="chip" disabled=${busy} style=${{background:ep.action===k?C.navy:'',color:ep.action===k?'#fff':''}} onClick=${()=>changeOutcome(k)}>${ep.action===k?'✓ ':''}${l}</button>`)}</div>
       </div>
       <div class="card" style=${{padding:'12px 14px',margin:'10px 0',borderLeft:'3px solid '+C.gold}}>
