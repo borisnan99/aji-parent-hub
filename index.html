@@ -1568,6 +1568,7 @@ function SickBay({profile,fire}){
   const [q,setQ]=useState('');const [sel,setSel]=useState(null);const [sym,setSym]=useState('');const [act,setAct]=useState('bed_rest');const [actNotes,setActNotes]=useState('');const [raisedBy,setRaisedBy]=useState('e71346ef-2cc2-43a3-8c5d-3f9791c0f722');const [nParent,setNParent]=useState(true);const [nTeach,setNTeach]=useState(true);const [busy,setBusy]=useState(false);const [presented,setPresented]=useState('morning')
   const [editMed,setEditMed]=useState(false);const [mAsthma,setMAsthma]=useState(false);const [mInhaler,setMInhaler]=useState(false);const [mCond,setMCond]=useState('');const [cf,setCf]=useState({})
   const [pf,setPf]=useState({med:'',dose:'',freq:'',outcome:''});const [pfFile,setPfFile]=useState(null);const [pfBusy,setPfBusy]=useState(false)
+  const [pr,setPr]=useState({status:'',med:'',dose:''});const [prBusy,setPrBusy]=useState(false)
   async function loadBoarders(){const {data}=await sb.functions.invoke('illness',{body:{action:'boarders'}});setBoarders((data&&data.boarders)||[])}
   async function loadEps(){const {data}=await sb.functions.invoke('illness',{body:{action:'list'}});setEps((data&&data.rows)||[])}
   useEffect(()=>{loadBoarders();loadEps()},[])
@@ -1589,9 +1590,13 @@ function SickBay({profile,fire}){
     if(pfFile){const ext=((pfFile.name||'').split('.').pop()||'jpg').toLowerCase();const path='pharmacy/'+openId+'-'+Date.now()+'.'+ext;const {error:ue}=await sb.storage.from('attachments').upload(path,pfFile,{contentType:pfFile.type||'image/jpeg'});if(ue){setPfBusy(false);fire('Photo upload failed');return};photo_path=path}
     const {data,error}=await sb.functions.invoke('illness',{body:{action:'pharmacy_update',episode_id:openId,medication:pf.med,dose:pf.dose,frequency:pf.freq,outcome:pf.outcome,photo_path}})
     setPfBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Sent to parent');setPf({med:'',dose:'',freq:'',outcome:''});setPfFile(null);openEp(openId)}
+  async function sendPainRelief(status){setPrBusy(true)
+    const {data,error}=await sb.functions.invoke('illness',{body:{action:'pain_relief',episode_id:openId,status,medication:pr.med,dose:pr.dose}})
+    setPrBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire(status==='given'?'Pain relief recorded + logged':'Recorded: not given');setPr({status:'',med:'',dose:''});openEp(openId)}
   if(openId){
     if(!detail)return html`<div class="muted">Loading…</div>`
     const ep=detail.episode;const ch=detail.checks||{};const breath=breathingRelated(ep.symptoms);const noChecks=ep.action==='sent_home'||ep.action==='class'
+    const prMode=pr.status==='given'?'given':(pr.status==='choose'?'choose':(ep.pain_relief?'summary':'choose'))
     return html`<div>
       <button class="chip" onClick=${()=>{setOpenId(null);setDetail(null)}}>‹ Back to sick bay</button>
       ${ep.asthma&&html`<div class="card" style=${{padding:'10px 13px',margin:'10px 0',background:breath?C.urgentSoft:'#FBECC9',border:'1px solid '+(breath?C.urgent:'#E0B84B')}}><b style=${{color:breath?C.urgent:'#8A6D1B'}}>⚠️ ASTHMA on record${breath?' · breathing/chest symptoms':''}</b><div style=${{fontSize:12,marginTop:3}}>${breath?'Consider calling the doctor — do not default to bed rest.':'If any breathing or chest concern, call the doctor rather than bed rest.'}${ep.inhaler?' Inhaler on record.':''}</div></div>`}
@@ -1600,6 +1605,25 @@ function SickBay({profile,fire}){
         <div style=${{fontSize:13,marginTop:4}}>${actLabel(ep.action)}${ep.presented?' · came '+ep.presented:''}${ep.symptoms?' · '+ep.symptoms:''}</div>
         ${ep.conditions?html`<div class="muted" style=${{fontSize:11,marginTop:2}}>Conditions: ${ep.conditions}</div>`:''}
         <div class="muted" style=${{fontSize:11,marginTop:2}}>Raised by ${ep.raised_by_name||'—'}${ep.parent_notified?' · parent notified':''}${ep.teachers_notified?' · '+ep.teachers_notified+' staff alerted':''}</div>
+      </div>
+      <div class="card" style=${{padding:'12px 14px',margin:'10px 0',borderLeft:'3px solid '+C.gold}}>
+        <div class="serif" style=${{color:C.navy,fontWeight:700}}>💊 Pain relief</div>
+        ${prMode==='summary'?html`
+          <div style=${{fontSize:13,marginTop:5}}>${ep.pain_relief==='given'?html`<b style=${{color:C.green}}>Given</b> — ${ep.pr_medication||'—'}${ep.pr_dose?' · '+ep.pr_dose:''}`:html`<b style=${{color:C.navy}}>Not given</b>`}</div>
+          <div class="muted" style=${{fontSize:11,marginTop:3}}>${ep.pain_relief==='given'?'Added to the medication record ✓':'Recorded. If this changes, update it here.'}</div>
+          <button class="chip" style=${{marginTop:8}} onClick=${()=>setPr({status:'choose',med:'',dose:''})}>Change</button>
+        `:(prMode==='given'?html`
+          <div class="lbl" style=${{marginTop:6}}>Medication</div><input class="in" placeholder="e.g. Paracetamol" value=${pr.med} onInput=${e=>setPr(o=>({...o,med:e.target.value}))}/>
+          <div class="lbl" style=${{marginTop:8}}>Dose</div><input class="in" placeholder="e.g. 250mg" value=${pr.dose} onInput=${e=>setPr(o=>({...o,dose:e.target.value}))}/>
+          <div style=${{display:'flex',gap:6,marginTop:10,flexWrap:'wrap'}}><button class="btn" disabled=${prBusy||!pr.med.trim()} onClick=${()=>sendPainRelief('given')}>${prBusy?'Saving…':'Save — given & taken'}</button><button class="chip" onClick=${()=>setPr({status:'',med:'',dose:''})}>Cancel</button></div>
+          <div class="muted" style=${{fontSize:11,marginTop:6}}>Saving adds this to the medication record.</div>
+        `:html`
+          <div style=${{fontSize:12,marginTop:5}}>Was pain relief given?</div>
+          <div style=${{display:'flex',gap:6,marginTop:8,flexWrap:'wrap'}}>
+            <button class="chip" onClick=${()=>setPr({status:'given',med:'Paracetamol',dose:''})}>Given & taken…</button>
+            <button class="chip" disabled=${prBusy} onClick=${()=>sendPainRelief('not_given')}>Not given / not taken</button>
+          </div>
+        `)}
       </div>
       ${ep.action==='pharmacy_first'&&html`<div class="card" style=${{padding:'12px 14px',margin:'10px 0',borderLeft:'3px solid '+C.gold}}>
         <div class="serif" style=${{color:C.navy,fontWeight:700}}>💊 Pharmacy First</div>
