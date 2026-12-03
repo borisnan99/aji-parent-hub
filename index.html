@@ -1561,7 +1561,7 @@ function SickBay({profile,fire}){
   async function saveMed(){const {data,error}=await sb.functions.invoke('illness',{body:{action:'set_medical',pupil_id:sel.id,asthma:mAsthma,inhaler:mInhaler,conditions:mCond}})
     if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Medical alert saved');setEditMed(false);setSel(s=>({...s,asthma:mAsthma,inhaler:mInhaler,conditions:mCond}));loadBoarders()}
   async function raise(){if(!sel){fire('Pick a boarder');return};setBusy(true)
-    const {data,error}=await sb.functions.invoke('illness',{body:{action:'raise',pupil_id:sel.id,symptoms:sym,action:act,action_notes:actNotes,raised_by:raisedBy,notify_parent:nParent,notify_teachers:nTeach,asthma_flagged:!!sel.asthma}})
+    const {data,error}=await sb.functions.invoke('illness',{body:{action:'raise',pupil_id:sel.id,symptoms:sym,ep_action:act,action_notes:actNotes,raised_by:raisedBy,notify_parent:nParent,notify_teachers:nTeach,asthma_flagged:!!sel.asthma}})
     setBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return}
     fire('Opened · '+(data.teachers_notified||0)+' staff'+(data.parent_notified?' + parent':'')+' notified');setShowRaise(false);setSel(null);setQ('');setSym('');setAct('bed_rest');setActNotes('');loadEps()}
   async function saveCheck(slot){const d=cf[slot]||{};if(!d.checked_by){fire('Choose who is checking');return}
