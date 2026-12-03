@@ -859,6 +859,7 @@ function Incidents({profile}){
   const [pupils,setPupils]=useState(null);const [q,setQ]=useState('');const [sel,setSel]=useState(null)
   const [area,setArea]=useState('');const [what,setWhat]=useState('');const [act,setAct]=useState('')
   const [busy,setBusy]=useState(false);const [toast,setToast]=useState('');const [log,setLog]=useState(null)
+  const [editId,setEditId]=useState(null);const [eArea,setEArea]=useState('');const [eWhat,setEWhat]=useState('');const [eAct,setEAct]=useState('')
   const fire=m=>{setToast(m);setTimeout(()=>setToast(''),3600)}
   async function loadPupils(){const {data}=await sb.from('pupils').select('id,first_name,last_name,academic_year,is_active').order('last_name');setPupils((data||[]).filter(p=>p.is_active!==false))}
   async function loadLog(){const {data}=await sb.functions.invoke('report-incident',{body:{action:'list'}});setLog((data&&data.incidents)||[])}
@@ -870,6 +871,10 @@ function Incidents({profile}){
     if(error||(data&&data.error)){fire((data&&data.error)||(error&&error.message)||'Error sending');return}
     fire('Logged · '+(data.parents||0)+' parent'+(data.parents===1?'':'s')+' notified')
     setSel(null);setArea('');setWhat('');setAct('');setQ('');loadLog()}
+  function startEdit(r){setEditId(r.id);setEArea(r.body_area||'');setEWhat(r.what_happened||'');setEAct(r.action_taken||'')}
+  async function saveEdit(){if(!eArea||!eWhat.trim()){fire('Body area and what happened are required');return};setBusy(true)
+    const {data,error}=await sb.functions.invoke('incident-edit',{body:{id:editId,body_area:eArea,what_happened:eWhat,action_taken:eAct}})
+    setBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Updated');setEditId(null);loadLog()}
   const list=(pupils||[]).filter(p=>(p.first_name+' '+p.last_name).toLowerCase().includes(q.toLowerCase())).slice(0,8)
   const fmt=d=>new Date(d).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})
   return html`<div>
@@ -897,11 +902,21 @@ function Incidents({profile}){
     <h3 class="serif" style=${{color:C.navy,margin:'0 0 8px'}}>Incident log</h3>
     ${log===null&&html`<div class="muted">Loading…</div>`}
     ${log&&log.length===0&&html`<div class="card muted" style=${{padding:16}}>No incidents logged yet.</div>`}
-    ${(log||[]).map(r=>html`<div key=${r.id} class="card" style=${{padding:'10px 12px',marginBottom:8}}>
+    ${(log||[]).map(r=>editId===r.id?html`<div key=${r.id} class="card" style=${{padding:'10px 12px',marginBottom:8,border:'1px solid '+C.navy}}>
+      <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:6}}><b>${r.pupil_name}</b><span class="muted" style=${{fontSize:11}}>Editing</span></div>
+      <div class="lbl">Where is the injury?</div>
+      <select class="in" value=${eArea} onChange=${e=>setEArea(e.target.value)}><option value="">— choose body area —</option>${BODY_AREAS.map(a=>html`<option key=${a} value=${a}>${a}</option>`)}</select>
+      <div class="lbl" style=${{marginTop:8}}>What happened?</div>
+      <textarea class="in" style=${{minHeight:60,resize:'vertical',fontFamily:'inherit'}} value=${eWhat} onInput=${e=>setEWhat(e.target.value)}></textarea>
+      <div class="lbl" style=${{marginTop:8}}>What was done / first aid given</div>
+      <textarea class="in" style=${{minHeight:44,resize:'vertical',fontFamily:'inherit'}} value=${eAct} onInput=${e=>setEAct(e.target.value)}></textarea>
+      <div style=${{display:'flex',gap:8,marginTop:10}}><button class="btn" style=${{flex:1}} disabled=${busy||!eArea||!eWhat.trim()} onClick=${saveEdit}>${busy?'Saving…':'Save changes'}</button><button class="chip" onClick=${()=>setEditId(null)}>Cancel</button></div>
+      <div class="muted" style=${{fontSize:10,marginTop:6}}>Editing corrects the record only — parents are not re-notified.</div>
+    </div>`:html`<div key=${r.id} class="card" style=${{padding:'10px 12px',marginBottom:8}}>
       <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>${r.pupil_name}</b><span class="tag" style=${{background:C.urgentSoft,color:C.urgent,padding:'3px 9px'}}>${r.body_area}</span></div>
       <div style=${{fontSize:13,marginTop:5,whiteSpace:'pre-wrap'}}>${r.what_happened}</div>
       ${r.action_taken&&html`<div style=${{fontSize:12,marginTop:4}}><b>Action:</b> ${r.action_taken}</div>`}
-      <div class="muted" style=${{fontSize:11,marginTop:6}}>${fmt(r.created_at)} · ${r.logged_by_name} · ${r.notified_parents} parent${r.notified_parents===1?'':'s'} notified</div>
+      <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:6,gap:8}}><div class="muted" style=${{fontSize:11}}>${fmt(r.created_at)} · ${r.logged_by_name} · ${r.notified_parents} parent${r.notified_parents===1?'':'s'} notified</div><button class="chip" style=${{padding:'3px 10px',flexShrink:0}} onClick=${()=>startEdit(r)}>✏️ Edit</button></div>
     </div>`)}
     ${toast&&html`<div style=${{position:'fixed',left:'50%',bottom:24,transform:'translateX(-50%)',background:'#0E1D38',color:'#fff',padding:'10px 16px',borderRadius:999,fontSize:14,maxWidth:'90%',textAlign:'center'}}>${toast}</div>`}
   </div>`}
