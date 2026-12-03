@@ -1593,10 +1593,42 @@ function SickBay({profile,fire}){
   async function sendPainRelief(status){setPrBusy(true)
     const {data,error}=await sb.functions.invoke('illness',{body:{action:'pain_relief',episode_id:openId,status,medication:pr.med,dose:pr.dose}})
     setPrBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire(status==='given'?'Pain relief recorded + logged':'Recorded: not given');setPr({status:'',med:'',dose:''});openEp(openId)}
+  async function changeOutcome(k){if(!detail||k===detail.episode.action)return;setBusy(true)
+    const {data,error}=await sb.functions.invoke('illness',{body:{action:'edit',episode_id:openId,ep_action:k}})
+    setBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Outcome changed to '+actLabel(k));openEp(openId);loadEps()}
+  function dayReport(){if(!detail)return;const ep=detail.episode;const evs=detail.events||[]
+    const w=window.open('','_blank');if(!w){fire('Allow pop-ups to download the report');return}
+    const tf=t=>{try{return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}catch(e){return''}}
+    const df=t=>{try{return new Date(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}catch(e){return''}}
+    const evRows=evs.length?evs.map(e=>'<tr><td class="t">'+tf(e.at)+'</td><td>'+bEsc(e.actor_name||'—')+'</td><td>'+bEsc(e.detail||'')+'</td></tr>').join(''):'<tr><td colspan="3" class="muted">No events recorded for this episode.</td></tr>'
+    const prl=ep.pain_relief==='given'?('Given — '+bEsc(ep.pr_medication||'')+(ep.pr_dose?' '+bEsc(ep.pr_dose):'')+' · logged to medication record'):(ep.pain_relief==='not_given'?'Not given':'—')
+    const pfl=ep.pf_sent_at?('<div class="row"><b>Pharmacy First:</b> '+bEsc(ep.pf_medication||'')+(ep.pf_dose?' '+bEsc(ep.pf_dose):'')+(ep.pf_frequency?' · '+bEsc(ep.pf_frequency):'')+(ep.pf_outcome?' · '+bEsc(ep.pf_outcome):'')+'</div>'):''
+    const asth=ep.asthma?('<div class="warn">⚠ Asthma on record'+(ep.inhaler?' · inhaler':'')+'</div>'):''
+    const doc='<!doctype html><html><head><meta charset="utf-8"><title>Sick bay — '+bEsc(ep.pupil_name)+'</title><style>'+
+      '*{box-sizing:border-box}body{font-family:system-ui,Arial,sans-serif;color:#1E2433;max-width:760px;margin:24px auto;padding:0 18px}'+
+      '.band{background:#1F2A4D;color:#fff;border-bottom:3px solid #B8912F;padding:14px 18px;border-radius:4px}'+
+      '.band .k{color:#D9DCE6;font-size:11px;letter-spacing:.18em;text-transform:uppercase}.band h1{margin:3px 0 0;font-size:20px}'+
+      '.meta{display:flex;flex-wrap:wrap;gap:4px 22px;margin:14px 0 2px;font-size:13px}.meta b,.row b{color:#1F2A4D}.row{font-size:13px;margin-top:5px}'+
+      '.warn{color:#B2341F;font-weight:600;margin:8px 0}'+
+      'h2{color:#1F2A4D;font-size:14px;border-bottom:1px solid #C9CDD8;padding-bottom:4px;margin:20px 0 8px}'+
+      'table{width:100%;border-collapse:collapse;font-size:13px}th{background:#1F2A4D;color:#fff;text-align:left;padding:6px 8px;font-size:12px}'+
+      'td{border:1px solid #C9CDD8;padding:6px 8px;vertical-align:top}td.t{white-space:nowrap;font-variant-numeric:tabular-nums;width:60px;color:#2A3557;font-weight:600}'+
+      'tr:nth-child(even) td{background:#F5F6F9}.muted{color:#6B7391}'+
+      '.foot{margin-top:22px;border-top:1px solid #B8912F;padding-top:8px;font-size:11px;color:#6B7391;text-transform:uppercase;letter-spacing:.04em}@media print{body{margin:0}}'+
+      '</style></head><body>'+
+      '<div class="band"><div class="k">Boarding · Sick bay record</div><h1>'+bEsc(ep.pupil_name)+(ep.academic_year?' · '+bEsc(ep.academic_year):'')+'</h1></div>'+
+      '<div class="meta"><span><b>Date:</b> '+df(ep.on_date||ep.created_at)+'</span><span><b>Came in:</b> '+bEsc(ep.presented||'—')+'</span><span><b>Raised by:</b> '+bEsc(ep.raised_by_name||'—')+'</span><span><b>Current outcome:</b> '+bEsc(actLabel(ep.action))+'</span><span><b>Status:</b> '+(ep.status==='resolved'?'Resolved':'Open')+'</span></div>'+
+      asth+(ep.symptoms?'<div class="row"><b>Symptoms:</b> '+bEsc(ep.symptoms)+'</div>':'')+(ep.conditions?'<div class="row"><b>Conditions:</b> '+bEsc(ep.conditions)+'</div>':'')+
+      '<div class="row"><b>Pain relief:</b> '+prl+'</div>'+pfl+
+      '<h2>Chain of events</h2><table><thead><tr><th>Time</th><th>Who</th><th>What happened</th></tr></thead><tbody>'+evRows+'</tbody></table>'+
+      '<div class="foot">Al Jamiatul Islamiyah · Bolton Darul Uloom — confidential medical record · generated '+df(new Date().toISOString())+' '+tf(new Date().toISOString())+'</div>'+
+      '</body></html>'
+    w.document.write(doc);w.document.close();w.focus();setTimeout(()=>{try{w.print()}catch(e){}},400)}
   if(openId){
     if(!detail)return html`<div class="muted">Loading…</div>`
     const ep=detail.episode;const ch=detail.checks||{};const breath=breathingRelated(ep.symptoms);const noChecks=ep.action==='sent_home'||ep.action==='class'
     const prMode=pr.status==='given'?'given':(pr.status==='choose'?'choose':(ep.pain_relief?'summary':'choose'))
+    const evTime=t=>{try{return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}catch(e){return''}}
     return html`<div>
       <button class="chip" onClick=${()=>{setOpenId(null);setDetail(null)}}>‹ Back to sick bay</button>
       ${ep.asthma&&html`<div class="card" style=${{padding:'10px 13px',margin:'10px 0',background:breath?C.urgentSoft:'#FBECC9',border:'1px solid '+(breath?C.urgent:'#E0B84B')}}><b style=${{color:breath?C.urgent:'#8A6D1B'}}>⚠️ ASTHMA on record${breath?' · breathing/chest symptoms':''}</b><div style=${{fontSize:12,marginTop:3}}>${breath?'Consider calling the doctor — do not default to bed rest.':'If any breathing or chest concern, call the doctor rather than bed rest.'}${ep.inhaler?' Inhaler on record.':''}</div></div>`}
@@ -1605,6 +1637,11 @@ function SickBay({profile,fire}){
         <div style=${{fontSize:13,marginTop:4}}>${actLabel(ep.action)}${ep.presented?' · came '+ep.presented:''}${ep.symptoms?' · '+ep.symptoms:''}</div>
         ${ep.conditions?html`<div class="muted" style=${{fontSize:11,marginTop:2}}>Conditions: ${ep.conditions}</div>`:''}
         <div class="muted" style=${{fontSize:11,marginTop:2}}>Raised by ${ep.raised_by_name||'—'}${ep.parent_notified?' · parent notified':''}${ep.teachers_notified?' · '+ep.teachers_notified+' staff alerted':''}</div>
+      </div>
+      <div class="card" style=${{padding:'12px 14px',margin:'10px 0'}}>
+        <div class="serif" style=${{color:C.navy,fontWeight:700}}>Outcome</div>
+        <div class="muted" style=${{fontSize:11,marginTop:2}}>Change it if your decision changes through the day. This updates the record; it does not send a new message to the parent.${'  '}Pharmacy First opens the panel below to send the medication.</div>
+        <div style=${{display:'flex',gap:6,marginTop:8,flexWrap:'wrap'}}>${SICK_ACTIONS.map(([k,l])=>html`<button key=${k} class="chip" disabled=${busy} style=${{background:ep.action===k?C.navy:'',color:ep.action===k?'#fff':''}} onClick=${()=>changeOutcome(k)}>${ep.action===k?'✓ ':''}${l}</button>`)}</div>
       </div>
       <div class="card" style=${{padding:'12px 14px',margin:'10px 0',borderLeft:'3px solid '+C.gold}}>
         <div class="serif" style=${{color:C.navy,fontWeight:700}}>💊 Pain relief</div>
@@ -1649,7 +1686,12 @@ function SickBay({profile,fire}){
             <button class="btn" style=${{marginTop:7}} disabled=${!d.checked_by} onClick=${()=>saveCheck(slot)}>Save check</button>
           </div>`}
         </div>`})}
-      <button class="btn" style=${{marginTop:10,background:C.green}} onClick=${resolve}>Mark recovered / resolved</button>
+      <div style=${{margin:'18px 0 6px',display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}>
+        <h3 class="serif" style=${{color:C.navy,margin:0}}>Chain of events</h3>
+        <button class="chip" onClick=${dayReport}>⬇ Download day report</button>
+      </div>
+      ${(detail.events&&detail.events.length)?html`<div class="card" style=${{padding:'2px 0',margin:'4px 0'}}>${detail.events.map((ev,i)=>html`<div key=${ev.id||i} style=${{display:'flex',gap:10,padding:'8px 12px',borderTop:i?'1px solid #EEF0F4':'none'}}><span class="muted" style=${{fontSize:11,minWidth:42,fontVariantNumeric:'tabular-nums'}}>${evTime(ev.at)}</span><div style=${{fontSize:12.5}}><b style=${{color:C.navy}}>${ev.actor_name||'—'}</b> · ${ev.detail||''}</div></div>`)}</div>`:html`<div class="card muted" style=${{padding:12}}>No events recorded yet. New steps from here on will appear in order.</div>`}
+      <button class="btn" style=${{marginTop:12,background:C.green}} onClick=${resolve}>Mark recovered / resolved</button>
     </div>`
   }
   const breathRaise=sel&&sel.asthma&&breathingRelated(sym)
