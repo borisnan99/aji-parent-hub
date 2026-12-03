@@ -1559,7 +1559,7 @@ function FireDrills({profile}){
 
 const SICK_CHECKERS=[['cc9aab19-db4f-4242-a970-8f7a6e9bd187','Luqman Amla'],['d2f4ec5f-467a-4749-9992-4843f441ab69','Ihsaanul Haque'],['e71346ef-2cc2-43a3-8c5d-3f9791c0f722','Gulfam Khan'],['32f98277-bcc3-498b-9037-2a9a75703654','Yasin Patel'],['0cbee744-80b6-4ca1-b807-a8fc99638402','Omar Sher'],['f1559644-b008-4ab9-af53-e7f93938fd30','Zubair Patel'],['84ad48e6-3a51-4428-9ddf-48558f418e1f','Imteyaz Omarji']]
 const SICK_SLOTS=[['08:15','8:15 — morning'],['09:45','9:45 — break'],['11:00','11:00'],['12:00','12:00 — lunch'],['14:00','2:00'],['16:00','4:00'],['18:00','6:00'],['20:00','8:00'],['bed','Before sleep']]
-const SICK_ACTIONS=[['appointment','Appointment booked'],['bed_rest','Bed rest'],['sent_home','Sent home'],['other','Other']]
+const SICK_ACTIONS=[['class','Send to class'],['bed_rest','Bed rest'],['pharmacy_first','Pharmacy First'],['appointment','Book appointment'],['sent_home','Sent home']]
 const actLabel=k=>{const f=SICK_ACTIONS.find(a=>a[0]===k);return f?f[1]:'—'}
 function breathingRelated(t){t=(t||'').toLowerCase();return ['breath','chest','wheez','cough','inhaler','tight','asthma','gasp','short of breath','sob','can\'t breathe','cant breathe'].some(k=>t.includes(k))}
 function SickBay({profile,fire}){
@@ -1567,6 +1567,7 @@ function SickBay({profile,fire}){
   const [openId,setOpenId]=useState(null);const [detail,setDetail]=useState(null);const [showRaise,setShowRaise]=useState(false)
   const [q,setQ]=useState('');const [sel,setSel]=useState(null);const [sym,setSym]=useState('');const [act,setAct]=useState('bed_rest');const [actNotes,setActNotes]=useState('');const [raisedBy,setRaisedBy]=useState('e71346ef-2cc2-43a3-8c5d-3f9791c0f722');const [nParent,setNParent]=useState(true);const [nTeach,setNTeach]=useState(true);const [busy,setBusy]=useState(false);const [presented,setPresented]=useState('morning')
   const [editMed,setEditMed]=useState(false);const [mAsthma,setMAsthma]=useState(false);const [mInhaler,setMInhaler]=useState(false);const [mCond,setMCond]=useState('');const [cf,setCf]=useState({})
+  const [pf,setPf]=useState({med:'',dose:'',freq:'',outcome:''});const [pfFile,setPfFile]=useState(null);const [pfBusy,setPfBusy]=useState(false)
   async function loadBoarders(){const {data}=await sb.functions.invoke('illness',{body:{action:'boarders'}});setBoarders((data&&data.boarders)||[])}
   async function loadEps(){const {data}=await sb.functions.invoke('illness',{body:{action:'list'}});setEps((data&&data.rows)||[])}
   useEffect(()=>{loadBoarders();loadEps()},[])
@@ -1583,9 +1584,14 @@ function SickBay({profile,fire}){
     const {data,error}=await sb.functions.invoke('illness',{body:{action:'check_save',episode_id:openId,slot,checked_by:d.checked_by,same:d.same===true,ate:d.ate||'',notes:d.notes||''}})
     if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Check saved');setCf(o=>({...o,[slot]:{}}));openEp(openId)}
   async function resolve(){const {data,error}=await sb.functions.invoke('illness',{body:{action:'resolve',episode_id:openId}});if(!(error||(data&&data.error))){fire('Marked resolved');setOpenId(null);setDetail(null);loadEps()}}
+  async function sendPharmacy(){if(!pf.med.trim()){fire('Add the medication');return};setPfBusy(true)
+    let photo_path=null
+    if(pfFile){const ext=((pfFile.name||'').split('.').pop()||'jpg').toLowerCase();const path='pharmacy/'+openId+'-'+Date.now()+'.'+ext;const {error:ue}=await sb.storage.from('attachments').upload(path,pfFile,{contentType:pfFile.type||'image/jpeg'});if(ue){setPfBusy(false);fire('Photo upload failed');return};photo_path=path}
+    const {data,error}=await sb.functions.invoke('illness',{body:{action:'pharmacy_update',episode_id:openId,medication:pf.med,dose:pf.dose,frequency:pf.freq,outcome:pf.outcome,photo_path}})
+    setPfBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Sent to parent');setPf({med:'',dose:'',freq:'',outcome:''});setPfFile(null);openEp(openId)}
   if(openId){
     if(!detail)return html`<div class="muted">Loading…</div>`
-    const ep=detail.episode;const ch=detail.checks||{};const breath=breathingRelated(ep.symptoms)
+    const ep=detail.episode;const ch=detail.checks||{};const breath=breathingRelated(ep.symptoms);const noChecks=ep.action==='sent_home'||ep.action==='class'
     return html`<div>
       <button class="chip" onClick=${()=>{setOpenId(null);setDetail(null)}}>‹ Back to sick bay</button>
       ${ep.asthma&&html`<div class="card" style=${{padding:'10px 13px',margin:'10px 0',background:breath?C.urgentSoft:'#FBECC9',border:'1px solid '+(breath?C.urgent:'#E0B84B')}}><b style=${{color:breath?C.urgent:'#8A6D1B'}}>⚠️ ASTHMA on record${breath?' · breathing/chest symptoms':''}</b><div style=${{fontSize:12,marginTop:3}}>${breath?'Consider calling the doctor — do not default to bed rest.':'If any breathing or chest concern, call the doctor rather than bed rest.'}${ep.inhaler?' Inhaler on record.':''}</div></div>`}
@@ -1595,8 +1601,18 @@ function SickBay({profile,fire}){
         ${ep.conditions?html`<div class="muted" style=${{fontSize:11,marginTop:2}}>Conditions: ${ep.conditions}</div>`:''}
         <div class="muted" style=${{fontSize:11,marginTop:2}}>Raised by ${ep.raised_by_name||'—'}${ep.parent_notified?' · parent notified':''}${ep.teachers_notified?' · '+ep.teachers_notified+' staff alerted':''}</div>
       </div>
-      ${ep.action!=='sent_home'&&html`<h3 class="serif" style=${{color:C.navy,margin:'0 0 8px'}}>Checks through the day</h3>`}
-      ${ep.action==='sent_home'?html`<div class="card" style=${{padding:14,margin:'4px 0'}}>🏠 Sent home to rest — no daily checks needed. Mark resolved when confirmed.</div>`:SICK_SLOTS.map(([slot,lbl])=>{const done=ch[slot];const d=cf[slot]||{};const isLunch=slot==='12:00'
+      ${ep.action==='pharmacy_first'&&html`<div class="card" style=${{padding:'12px 14px',margin:'10px 0',borderLeft:'3px solid '+C.gold}}>
+        <div class="serif" style=${{color:C.navy,fontWeight:700}}>💊 Pharmacy First</div>
+        ${ep.pf_sent_at?html`<div style=${{fontSize:13,marginTop:5}}><b>${ep.pf_medication}</b>${ep.pf_dose?' · '+ep.pf_dose:''}${ep.pf_frequency?' · '+ep.pf_frequency:''}</div>${ep.pf_outcome?html`<div style=${{fontSize:12,marginTop:3}}>${ep.pf_outcome}</div>`:''}${ep.pf_photo_url?html`<img src=${ep.pf_photo_url} style=${{maxWidth:'100%',borderRadius:8,marginTop:8}}/>`:''}<div class="muted" style=${{fontSize:11,marginTop:6}}>Sent to parent ✓</div>`:html`<div style=${{marginTop:6}}>
+          <div class="lbl">Medication given</div><input class="in" placeholder="e.g. Amoxicillin" value=${pf.med} onInput=${e=>setPf(o=>({...o,med:e.target.value}))}/>
+          <div style=${{display:'flex',gap:8,marginTop:8}}><div style=${{flex:1}}><div class="lbl">Dose</div><input class="in" placeholder="e.g. 250mg" value=${pf.dose} onInput=${e=>setPf(o=>({...o,dose:e.target.value}))}/></div><div style=${{flex:1}}><div class="lbl">How often</div><input class="in" placeholder="e.g. 3x a day" value=${pf.freq} onInput=${e=>setPf(o=>({...o,freq:e.target.value}))}/></div></div>
+          <div class="lbl" style=${{marginTop:8}}>Outcome</div><textarea class="in" style=${{minHeight:40,resize:'vertical',fontFamily:'inherit'}} placeholder="What the pharmacist advised" value=${pf.outcome} onInput=${e=>setPf(o=>({...o,outcome:e.target.value}))}></textarea>
+          <div class="lbl" style=${{marginTop:8}}>Photo of the medication</div><input type="file" accept="image/*" onChange=${e=>setPfFile(e.target.files&&e.target.files[0])}/>
+          <button class="btn" style=${{marginTop:10}} disabled=${pfBusy||!pf.med.trim()} onClick=${sendPharmacy}>${pfBusy?'Sending…':'Send to parent'}</button>
+        </div>`}
+      </div>`}
+      ${!noChecks&&html`<h3 class="serif" style=${{color:C.navy,margin:'0 0 8px'}}>Checks through the day</h3>`}
+      ${noChecks?html`<div class="card" style=${{padding:14,margin:'4px 0'}}>${ep.action==='sent_home'?'🏠 Sent home to rest — no daily checks needed.':'🎒 Sent to class — no daily checks needed. Staff and parents were told to keep an eye on him.'} Mark resolved when confirmed.</div>`:SICK_SLOTS.map(([slot,lbl])=>{const done=ch[slot];const d=cf[slot]||{};const isLunch=slot==='12:00'
         return html`<div key=${slot} class="card" style=${{padding:'9px 12px',marginBottom:7,borderLeft:'3px solid '+(done?C.green:'#D9DEE8')}}>
           <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>${lbl}</b>${done?html`<span class="tag" style=${{background:'#E5EEE7',color:C.green,padding:'2px 8px',fontSize:11}}>✓ ${done.checked_by_name||''}</span>`:''}</div>
           ${done?html`<div style=${{fontSize:12,marginTop:3}}>${done.same?'Everything the same. ':''}${done.ate?('Ate: '+done.ate+'. '):''}${done.notes||''}</div>`:html`<div style=${{marginTop:7}}>
