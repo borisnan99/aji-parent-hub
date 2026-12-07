@@ -6,7 +6,7 @@
 //  'staff-notices' bucket; recipients get time-limited signed links to download them.
 //  On send: a web-push notification goes to every recipient; optionally an email too. Later, an
 //  admin can email just the recipients who still haven't opened it.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 import webpush from "npm:web-push@3.6.7";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };

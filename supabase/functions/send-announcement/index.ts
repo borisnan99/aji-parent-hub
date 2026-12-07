@@ -1,6 +1,6 @@
 // send-announcement — publish + fan out (push free; email fallback + urgent). Supports attachments and mode:'test'.
 // Email to parents WITHOUT the app: shows images inline + includes a "download/bookmark" nudge.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 import webpush from "npm:web-push@3.6.7";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

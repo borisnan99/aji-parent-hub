@@ -1,6 +1,6 @@
 // praise-collation — month-on-month praise results + live behaviour-code (C-code) deductions.
 // For the Head of Islamic Studies (Imteyaz) + admins.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "content-type": "application/json" } });
 const LEAD = "imteyaz.omarji@boltondarululoom.org.uk";

@@ -1,7 +1,7 @@
 // password-reset — self-service reset. Public (no JWT). Mints a recovery token via the admin API
 // and emails a reset link through Brevo. The app verifies the token itself (verifyOtp), so this
 // needs no Supabase Auth Site-URL/SMTP configuration. Always returns ok (no account enumeration).
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "content-type": "application/json" } });
 const APP_URL = "https://aji-parent-hub.vercel.app";

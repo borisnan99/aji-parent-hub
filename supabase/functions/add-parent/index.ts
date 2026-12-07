@@ -1,6 +1,6 @@
 // add-parent — admin adds an additional parent email to a child.
 // Creates the parent account (service role), links the child, and emails the invite immediately.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",

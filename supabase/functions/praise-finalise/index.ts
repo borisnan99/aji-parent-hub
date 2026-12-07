@@ -8,7 +8,7 @@
 //     C1 0 · C2 −2 · C3 −5 · C4 −10 · C5 policy (0 pts). Percentage = Final Total ÷ Max × 100.
 //   • Max = number of kept components × 10. Award: Gold 95+, Silver 90+, Bronze 85+.
 // Access: admins and the praise lead (Imteyaz).
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "content-type": "application/json" } });
 const LEAD = "imteyaz.omarji@boltondarululoom.org.uk";

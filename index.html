@@ -340,7 +340,7 @@ function Leaderboard({profile}){
   const YORD=['Year 7','Year 8','Year 9','Year 10','Year 11','Post-16','Over-18']
   async function loadRecs(){setRecs(null);setRecErr('');const {data,error}=await sb.functions.invoke('attendance-records',{body:{action:'month',period:recPeriod,threshold}});if(error||(data&&data.error)){setRecErr((data&&data.error)||(error&&error.message)||'Error');return}setRecs(data)}
   useEffect(()=>{if(view2!=='league')loadRecs()},[view2,recPeriod,threshold])
-  async function jspdf(){const m=await import('https://esm.sh/jspdf@2.5.1');return m.jsPDF||m.default}
+  async function jspdf(){const m=await import('https://esm.sh/jspdf@4.2.1');return m.jsPDF||m.default}
   async function logoURL(){try{const r=await fetch('/logo.png');const b=await r.blob();return await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>res(null);fr.readAsDataURL(b)})}catch(e){return null}}
   async function makeRoll(){
     if(!recs||!recs.honour||!recs.honour.length)return;setPdfMsg('Building roll of honour…')
@@ -635,7 +635,7 @@ function PraiseCollation(){
     if(!winners.length){setCmsg('No award-winners for '+mlbl(per)+' yet.');return}
     setCbusy(true);setCmsg('Building '+winners.length+' certificates…')
     try{
-      const mod=await import('https://esm.sh/jspdf@2.5.1');const JS=mod.jsPDF||mod.default
+      const mod=await import('https://esm.sh/jspdf@4.2.1');const JS=mod.jsPDF||mod.default
       const bgs={};for(const t of ['Gold','Silver','Bronze'])if(winners.some(w=>w.award===t))bgs[t]=await certBg(t)
       const navy=[31,42,77];const tierCol={Gold:[156,122,30],Silver:[91,98,110],Bronze:[138,82,38]}
       const [yy,mm]=per.split('-');const full=new Date(+yy,+mm-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'})
@@ -688,7 +688,7 @@ function PraiseCollation(){
     if(!window.confirm('Send '+todo.length+' boy'+(todo.length===1?'':'s')+'’ parents a message and their son’s certificate'+(resend?' (re-sending)':'')+'?'))return
     setSbusy(true);setSmsg('');setSprog({done:0,total:todo.length,sent:0,fail:0})
     try{
-      const mod=await import('https://esm.sh/jspdf@2.5.1');const JS=mod.jsPDF||mod.default
+      const mod=await import('https://esm.sh/jspdf@4.2.1');const JS=mod.jsPDF||mod.default
       const bgs={};for(const t of ['Gold','Silver','Bronze'])if(todo.some(w=>w.award===t))bgs[t]=await certBg(t)
       let sent=0,fail=0
       for(let i=0;i<todo.length;i++){const w=todo[i]

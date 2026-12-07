@@ -1,6 +1,6 @@
 // engagement-stats — admin-only parent buy-in metrics.
 // Returns, per parent family: notifications on? active in messages? plus totals.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",

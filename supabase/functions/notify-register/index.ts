@@ -1,6 +1,6 @@
 // notify-register — when a teacher completes a register, push the admin(s)
 // with who did it, the time, and a LATE flag if it was taken after the cutoff.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 import webpush from "npm:web-push@3.6.7";
 
 const cors = {
