@@ -1,7 +1,7 @@
 // report-incident — log a pupil injury/incident and notify the parents (in-app message + email + push).
 // Access: admins, plus the named safeguarding staff (Gulfam Khan, Imteyaz Omarji, Yasin Patel).
 // Actions: create (log + notify), list (recent incident log).
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 import webpush from "npm:web-push@3.6.7";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };

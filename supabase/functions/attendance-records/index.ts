@@ -6,7 +6,7 @@
 // Attendance basis mirrors the League: a day is "attended" if the pupil was present OR late in
 // ANY morning/afternoon session that day. % = days attended ÷ days with a register.
 // Persistent absence = below 90% (DfE statutory); severe = below 50%.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "content-type": "application/json" } });
 const YEAR_ORDER = ["Year 7", "Year 8", "Year 9", "Year 10", "Year 11", "Post-16", "Over-18"];

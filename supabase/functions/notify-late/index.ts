@@ -1,7 +1,7 @@
 // notify-late — parent alert when a pupil is marked Late (in-app + email + push),
 // de-duped per pupil/date/session. On the 2nd MORNING late within a Mon–Fri week,
 // automatically assigns a Saturday detention and notifies the parent.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 import webpush from "npm:web-push@3.6.7";
 
 const cors = {

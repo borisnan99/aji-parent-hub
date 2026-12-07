@@ -1,6 +1,6 @@
 // medical — medication administration log + non-emergency triage clinic (first responder: Luqman Amla).
 // Triage slots 17:30–18:20 (10-min), clinic 5:30–6:30pm. Access: admins + boarding team.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "content-type": "application/json" } });
 const BOARD_TEAM = ["gulfam khan", "zubair patel", "yasin patel", "ihsaanul haque", "omar sher"];

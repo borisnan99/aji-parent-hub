@@ -8,7 +8,7 @@
 //    sent to that pupil's parents (reviewed & sent by an admin / Maulana Gulfam, never auto-fired).
 //  • Rooms can be daily or weekly (e.g. S-rooms). Weekly rooms need checking once per week.
 // Access: admins + Ihsaanul Haque (checker) + Gulfam Khan. Resolve / send parent note: admins + Gulfam.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 import webpush from "npm:web-push@3.6.7";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };

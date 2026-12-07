@@ -1,6 +1,6 @@
 // kitchen — food-safety management (SFBB / HACCP aligned): daily checks, temps, cleaning,
 // recipes, pupil allergies/diets, COSHH register, kitchen incidents. Access: admins + kitchen staff.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "content-type": "application/json" } });
 const KITCHEN_NAMES = ["kulsum"]; // matched as substrings of full_name; admins always have access

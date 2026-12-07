@@ -1,6 +1,6 @@
 // send-message — 1:1 parent <-> school messaging. Inserts the message and
 // pushes the OTHER party (parent's reply pings staff; staff reply pings the parent).
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 import webpush from "npm:web-push@3.6.7";
 
 const cors = {

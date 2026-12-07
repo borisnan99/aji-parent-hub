@@ -2,7 +2,7 @@
 // dinner-time detention directly, and notify the parents. The notification is always sent; the
 // assigner chooses whether to just notify, or to add a short note explaining why — which goes
 // straight to the parents in the same message (in-app + email + push).
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 import webpush from "npm:web-push@3.6.7";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
