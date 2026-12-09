@@ -1412,6 +1412,48 @@ function Supervisor({profile}){
     const out=[head].concat(rs.map(r=>[r.check_date,r.supervisor_name||'',r.shift||'',r.arrived_at||'',r.lights_out||'',(r.room_checks||[]).join('; '),r.final_secured?'Yes':'No',r.time_secured||'',r.welfare_incidents||'',r.maintenance_notes||'',r.important_info||'',r.logged_by_name||'']))
     const csv=out.map(r=>r.map(x=>'"'+(x==null?'':x).toString().replace(/"/g,'""')+'"').join(',')).join(String.fromCharCode(10))
     const u=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download='supervisor_checklists_'+date.slice(0,7)+'.csv';a.click();URL.revokeObjectURL(u)}
+  const [repBusy,setRepBusy]=useState(false)
+  const mLabel=m=>{const [y,mm]=m.split('-');return new Date(+y,+mm-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'})}
+  function monthAgg(rows){const byM={}
+    rows.forEach(r=>{const m=(r.check_date||'').slice(0,7);if(!m)return;const g=byM[m]=byM[m]||{logs:0,day:0,night:0,secured:0,rcSum:0,welfare:0,maint:0,important:0,dates:new Set()}
+      g.logs++;if(r.shift==='DAY')g.day++;else if(r.shift==='NIGHT')g.night++;if(r.final_secured)g.secured++;g.rcSum+=(r.room_checks||[]).length;if((r.welfare_incidents||'').trim())g.welfare++;if((r.maintenance_notes||'').trim())g.maint++;if((r.important_info||'').trim())g.important++;g.dates.add(r.check_date)})
+    return Object.keys(byM).sort().map(m=>{const g=byM[m];return {month:m,logs:g.logs,day:g.day,night:g.night,secured:g.secured,securedPct:g.logs?Math.round(g.secured/g.logs*100):0,rcSum:g.rcSum,rcPct:g.logs?Math.round(g.rcSum/(g.logs*SUP_ROOM_CHECKS.length)*100):0,welfare:g.welfare,maint:g.maint,important:g.important,days:g.dates.size}})}
+  function supAgg(rows){const by={};rows.forEach(r=>{const n=(r.supervisor_name||r.logged_by_name||'—');const g=by[n]=by[n]||{logs:0,day:0,night:0,secured:0};g.logs++;if(r.shift==='DAY')g.day++;else if(r.shift==='NIGHT')g.night++;if(r.final_secured)g.secured++});return Object.keys(by).sort().map(n=>({name:n,...by[n]}))}
+  async function fetchReport(){const {data,error}=await sb.functions.invoke('supervisor-checklist',{body:{action:'report'}});if(error||(data&&data.error)){fire('Report failed');return null}return (data&&data.rows)||[]}
+  async function reportCsv(){setRepBusy(true);const rows=await fetchReport();setRepBusy(false);if(!rows)return;if(!rows.length){fire('No checklists yet');return}
+    const ms=monthAgg(rows)
+    const head=['Month','Checklists','Day','Night','Days covered','Final check secured','Secured %','Avg room checks %','Welfare notes','Maintenance notes','Important issues']
+    const out=[head].concat(ms.map(x=>[mLabel(x.month),x.logs,x.day,x.night,x.days,x.secured,x.securedPct+'%',x.rcPct+'%',x.welfare,x.maint,x.important]))
+    const T=ms.reduce((a,x)=>({logs:a.logs+x.logs,day:a.day+x.day,night:a.night+x.night,days:a.days+x.days,secured:a.secured+x.secured,rcSum:a.rcSum+x.rcSum,welfare:a.welfare+x.welfare,maint:a.maint+x.maint,important:a.important+x.important}),{logs:0,day:0,night:0,days:0,secured:0,rcSum:0,welfare:0,maint:0,important:0})
+    out.push(['TOTAL',T.logs,T.day,T.night,T.days,T.secured,(T.logs?Math.round(T.secured/T.logs*100):0)+'%',(T.logs?Math.round(T.rcSum/(T.logs*SUP_ROOM_CHECKS.length)*100):0)+'%',T.welfare,T.maint,T.important])
+    const csv=out.map(r=>r.map(x=>'"'+(x==null?'':x).toString().replace(/"/g,'""')+'"').join(',')).join(String.fromCharCode(10))
+    const u=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download='supervisor_month_on_month.csv';a.click();URL.revokeObjectURL(u)}
+  async function reportPdf(){setRepBusy(true);const rows=await fetchReport();setRepBusy(false);if(!rows)return;if(!rows.length){fire('No checklists yet');return}
+    const ms=monthAgg(rows),sup=supAgg(rows),esc=bEsc
+    const w=window.open('','_blank');if(!w){fire('Allow pop-ups to open the report');return}
+    const T=ms.reduce((a,x)=>({logs:a.logs+x.logs,day:a.day+x.day,night:a.night+x.night,days:a.days+x.days,secured:a.secured+x.secured,rcSum:a.rcSum+x.rcSum,welfare:a.welfare+x.welfare,maint:a.maint+x.maint,important:a.important+x.important}),{logs:0,day:0,night:0,days:0,secured:0,rcSum:0,welfare:0,maint:0,important:0})
+    const df=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})
+    const mRows=ms.map(x=>'<tr><td class="l">'+esc(mLabel(x.month))+'</td><td>'+x.logs+'</td><td>'+x.day+'</td><td>'+x.night+'</td><td>'+x.days+'</td><td>'+x.secured+'</td><td>'+x.securedPct+'%</td><td>'+x.rcPct+'%</td><td>'+x.welfare+'</td><td>'+x.maint+'</td><td>'+x.important+'</td></tr>').join('')
+    const totRow='<tr class="tot"><td class="l">Total</td><td>'+T.logs+'</td><td>'+T.day+'</td><td>'+T.night+'</td><td>'+T.days+'</td><td>'+T.secured+'</td><td>'+(T.logs?Math.round(T.secured/T.logs*100):0)+'%</td><td>'+(T.logs?Math.round(T.rcSum/(T.logs*SUP_ROOM_CHECKS.length)*100):0)+'%</td><td>'+T.welfare+'</td><td>'+T.maint+'</td><td>'+T.important+'</td></tr>'
+    const sRows=sup.map(s=>'<tr><td class="l">'+esc(s.name)+'</td><td>'+s.logs+'</td><td>'+s.day+'</td><td>'+s.night+'</td><td>'+s.secured+'</td></tr>').join('')
+    const doc='<!doctype html><html><head><meta charset="utf-8"><title>Boarding supervision — month-on-month</title><style>'+
+      '@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:system-ui,Arial,sans-serif;color:#1E2433;margin:0}'+
+      '.band{background:#1F2A4D;color:#fff;border-bottom:3px solid #B8912F;padding:14px 18px}'+
+      '.band .k{color:#D9DCE6;font-size:11px;letter-spacing:.18em;text-transform:uppercase}.band h1{margin:3px 0 0;font-size:19px}'+
+      '.wrap{padding:0 18px 18px}h2{color:#1F2A4D;font-size:13px;border-bottom:1px solid #C9CDD8;padding-bottom:4px;margin:18px 0 8px}'+
+      'table{width:100%;border-collapse:collapse;font-size:12px}'+
+      'th{background:#1F2A4D;color:#fff;text-align:right;padding:6px 8px;font-size:11px}th.l,td.l{text-align:left}'+
+      'td{border:1px solid #C9CDD8;padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums}'+
+      'tr:nth-child(even) td{background:#F5F6F9}tr.tot td{background:#ECEEF4;font-weight:700;color:#1F2A4D}'+
+      '.foot{margin-top:18px;border-top:1px solid #B8912F;padding-top:8px;font-size:10px;color:#6B7391;text-transform:uppercase;letter-spacing:.04em}'+
+      '</style></head><body>'+
+      '<div class="band"><div class="k">Boarding · Supervision record</div><h1>Supervisor checklist — month-on-month report</h1></div>'+
+      '<div class="wrap">'+
+      '<h2>By month</h2><table><thead><tr><th class="l">Month</th><th>Checklists</th><th>Day</th><th>Night</th><th>Days covered</th><th>Secured</th><th>Secured %</th><th>Room checks %</th><th>Welfare</th><th>Maint.</th><th>Issues</th></tr></thead><tbody>'+mRows+totRow+'</tbody></table>'+
+      '<h2>By supervisor (all months)</h2><table><thead><tr><th class="l">Supervisor</th><th>Checklists</th><th>Day</th><th>Night</th><th>Final check secured</th></tr></thead><tbody>'+sRows+'</tbody></table>'+
+      '<div class="foot">Al Jamiatul Islamiyah · Bolton Darul Uloom — boarding supervision · generated '+df+'</div>'+
+      '</div></body></html>'
+    w.document.write(doc);w.document.close();w.focus();setTimeout(()=>{try{w.print()}catch(e){}},400)}
   const fmtDate=d=>new Date(d+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})
   return html`<div>
     <h2 class="serif" style=${{color:C.navy,marginTop:4}}>Boarding supervisor checklist</h2>
@@ -1435,9 +1477,17 @@ function Supervisor({profile}){
       ${editId?html`<div class="muted" style=${{fontSize:12,marginTop:10,color:C.navy}}>✏ Editing an existing log — change what you need, then press Update. <span style=${{cursor:'pointer',textDecoration:'underline'}} onClick=${resetForm}>Cancel</span></div>`:''}
       <button class="btn" style=${{marginTop:14}} disabled=${busy||!shift||!name} onClick=${submit}>${busy?(editId?'Updating…':'Saving…'):(editId?'Update checklist':'Submit checklist')}</button>
     </div>
+    <div class="card" style=${{padding:'12px 14px',marginBottom:14,borderLeft:'3px solid '+C.gold}}>
+      <div class="serif" style=${{color:C.navy,fontWeight:700}}>📊 Month-on-month report</div>
+      <div class="muted" style=${{fontSize:11,marginTop:2}}>Every month side by side — checklists done, day and night, nights secured, room-check completion, and welfare/maintenance/issue notes. Print it, or open the CSV.</div>
+      <div style=${{display:'flex',gap:6,marginTop:10,flexWrap:'wrap'}}>
+        <button class="btn" disabled=${repBusy} onClick=${reportPdf}>${repBusy?'Working…':'🖨️ Print / PDF'}</button>
+        <button class="chip" disabled=${repBusy} onClick=${reportCsv}>⬇ CSV</button>
+      </div>
+    </div>
     <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
       <h3 class="serif" style=${{color:C.navy,margin:0}}>Recent submissions</h3>
-      <button class="chip" onClick=${exportCsv}>📄 Month CSV</button>
+      <button class="chip" onClick=${exportCsv}>📄 This month CSV</button>
     </div>
     ${rows===null&&html`<div class="muted">Loading…</div>`}
     ${rows&&rows.length===0&&html`<div class="card muted" style=${{padding:16}}>No checklists submitted yet.</div>`}
