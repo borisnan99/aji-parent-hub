@@ -2243,8 +2243,8 @@ function Dashboard({profile,onSignOut}){
         <div style=${{color:'#AEBAD0',fontSize:10}}>Al Jamiatul Islamiyah</div></div></div>
       <button onClick=${onSignOut} style=${{background:'transparent',border:'1px solid rgba(255,255,255,.3)',color:'#fff',borderRadius:10,padding:'6px 10px',fontSize:12,cursor:'pointer'}}>Sign out</button></div>
     <div style=${{height:3,background:`linear-gradient(90deg,${C.gold},${C.goldSoft})`}}></div>
-    <div style=${{padding:'8px 16px 0',display:'flex',gap:8,flexWrap:'wrap'}}>${['overview','notices','calendar','parents','homework','pupils','attendance','league',...(canManage?['engagement']:[]),'praise','detentions','behaviour','safeguarding',...(canMedFire?['medical','firedrills']:[]),...(canIncident?['incidents']:[]),...(canBoarding?['boarding']:[]),...(canSup?['supervisor']:[]),...(canKit?['kitchen']:[]),...((canManage||examAccess)?['marks']:[]),...(canManage?['dataprotection','users']:[]),...(waViewer?['whatsapp']:[]),...(profile.role==='admin'?['access']:[]),'announce','inbox'].map(t=>html`
-      <button key=${t} onClick=${()=>setTab(t)} class="chip ${tab===t?'on':''}">${t==='overview'?'Overview':t==='notices'?'Notices':t==='calendar'?'Calendar':t==='parents'?'Parents’ Morning':t==='homework'?'Homework':t==='pupils'?'Pupils':t==='attendance'?'Attendance':t==='league'?'League':t==='engagement'?'Engagement':t==='praise'?'Praise':t==='detentions'?'Detentions':t==='behaviour'?'Behaviour':t==='safeguarding'?'Safeguarding':t==='medical'?'Medical':t==='firedrills'?'Fire drills':t==='incidents'?'Injuries':t==='boarding'?'Boarding':t==='supervisor'?'Supervisor':t==='kitchen'?'Kitchen':t==='marks'?'Exam marks':t==='dataprotection'?'Data protection':t==='users'?'Users':t==='whatsapp'?'WhatsApp':t==='access'?'Parent access':t==='announce'?'Announce':'Inbox'}</button>`)}</div>
+    <div style=${{padding:'8px 16px 0',display:'flex',gap:8,flexWrap:'wrap'}}>${['overview','notices','calendar','parents','homework','pupils','attendance','league',...(canManage?['engagement']:[]),'praise','detentions','behaviour','safeguarding',...(canMedFire?['medical','firedrills']:[]),...(canIncident?['incidents']:[]),...(canBoarding?['boarding']:[]),...(canSup?['supervisor']:[]),...(canKit?['kitchen']:[]),...((canManage||examAccess)?['marks']:[]),...(canManage?['transport','dataprotection','users']:[]),...(waViewer?['whatsapp']:[]),...(profile.role==='admin'?['access']:[]),'announce','inbox'].map(t=>html`
+      <button key=${t} onClick=${()=>setTab(t)} class="chip ${tab===t?'on':''}">${t==='overview'?'Overview':t==='notices'?'Notices':t==='calendar'?'Calendar':t==='parents'?'Parents’ Morning':t==='homework'?'Homework':t==='pupils'?'Pupils':t==='attendance'?'Attendance':t==='league'?'League':t==='engagement'?'Engagement':t==='praise'?'Praise':t==='detentions'?'Detentions':t==='behaviour'?'Behaviour':t==='safeguarding'?'Safeguarding':t==='medical'?'Medical':t==='firedrills'?'Fire drills':t==='incidents'?'Injuries':t==='boarding'?'Boarding':t==='supervisor'?'Supervisor':t==='kitchen'?'Kitchen':t==='marks'?'Exam marks':t==='transport'?'Transport':t==='dataprotection'?'Data protection':t==='users'?'Users':t==='whatsapp'?'WhatsApp':t==='access'?'Parent access':t==='announce'?'Announce':'Inbox'}</button>`)}</div>
     <div style=${{padding:16}}>
       ${pupils===null&&html`<div class="muted">Loading live data…</div>`}
       ${tab==='overview'&&pupils&&html`<div>
@@ -2292,6 +2292,7 @@ function Dashboard({profile,onSignOut}){
       ${tab==='dataprotection'&&canManage&&html`<${DataProtection} profile=${profile}/>`}
       ${tab==='users'&&canManage&&html`<${Users} profile=${profile}/>`}
       ${tab==='marks'&&(canManage||examAccess)&&html`<${WeeklyMarks} profile=${profile}/>`}
+      ${tab==='transport'&&canManage&&html`<${TransportAdmin} profile=${profile}/>`}
       ${tab==='notices'&&html`<${StaffNotices} profile=${profile}/>`}
       ${tab==='calendar'&&html`<${SchoolCalendar} profile=${profile} canManage=${canManage}/>`}
       ${tab==='parents'&&html`<${ParentsMorning} profile=${profile} canManage=${canManage}/>`}
@@ -2530,6 +2531,111 @@ function SchoolFeed(){
     </div>`)}
   </div>`}
 
+const TR_YEARS=['Year 7','Year 8','Year 9','Year 10','Year 11','Other']
+const TR_DAY_TO=['Parent/Guardian drops him off','School transport','Public bus','Train','Taxi','Walks','Other']
+const TR_DAY_HOME=['Parent/Guardian collects him','School transport','Public bus','Train','Taxi','Walks independently','Other']
+const TR_BOARD_HOME=['Parent/Guardian collects him by car','Other family member collects him','Public bus','Train','Taxi','Other']
+const TR_BOARD_FREQ=['Every weekend','Alternate weekends','Only during school holidays','Occasionally','Remains in boarding during weekends']
+const TR_BOARD_ACC=['Independently','Accompanied by a parent/guardian','Accompanied by another family member','Other']
+function TransportCard({profile}){
+  const [d,setD]=useState(null);const [openPid,setOpenPid]=useState(null);const [f,setF]=useState({});const [busy,setBusy]=useState(false);const [toast,setToast]=useState('')
+  const fire=m=>{setToast(m);setTimeout(()=>setToast(''),3600)}
+  async function load(){const {data}=await sb.functions.invoke('transport',{body:{action:'parent_forms'}});if(data&&data.ok)setD(data)}
+  useEffect(()=>{load()},[])
+  if(!d||!(d.sons||[]).length)return null
+  const set=(k,v)=>setF(o=>({...o,[k]:v}))
+  function openSon(s){const sub=s.submission||{};setOpenPid(s.pupil_id)
+    setF({parent_name:sub.parent_name||d.parent_name||'',student_name:sub.student_name||s.name||'',year_group:sub.year_group||s.year||'',parent_contact:sub.parent_contact||d.parent_contact||'',student_status:sub.student_status||(s.boarding_status==='Boarding'?'boarding':s.boarding_status==='Commuter'?'day':''),day_travel_to:sub.day_travel_to||'',day_travel_home:sub.day_travel_home||'',day_same_daily:(sub.day_same_daily===true?'yes':sub.day_same_daily===false?'no':''),day_collector:sub.day_collector||'',board_travel_home:sub.board_travel_home||'',board_frequency:sub.board_frequency||'',board_accompanied:sub.board_accompanied||'',board_other_collector:sub.board_other_collector||'',board_alt_arrangements:sub.board_alt_arrangements||'',additional_info:sub.additional_info||'',confirmed:false})
+    try{window.scrollTo({top:0,behavior:'smooth'})}catch(_){}}
+  async function submit(){if(!f.student_status){fire('Please choose day or boarding');return}if(!f.confirmed){fire('Please tick the confirmation box');return}
+    setBusy(true);const payload={action:'parent_save',pupil_id:openPid,...f,day_same_daily:f.day_same_daily==='yes'?true:f.day_same_daily==='no'?false:null}
+    const {data,error}=await sb.functions.invoke('transport',{body:payload})
+    setBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Could not save');return};fire('JazakAllah khair — saved ✓');setOpenPid(null);load()}
+  const sel=(label,k,opts)=>html`<div class="lbl" style=${{marginTop:10}}>${label}</div><select class="in" value=${f[k]||''} onChange=${e=>set(k,e.target.value)}><option value="">— choose —</option>${opts.map(o=>html`<option key=${o} value=${o}>${o}</option>`)}</select>`
+  if(openPid){const isDay=f.student_status==='day',isBoard=f.student_status==='boarding'
+    return html`<div class="card" style=${{padding:16,marginBottom:14,border:'1px solid '+C.gold}}>
+      <button class="chip" onClick=${()=>setOpenPid(null)}>‹ Back</button>
+      <h2 class="serif" style=${{color:C.navy,margin:'8px 0 2px'}}>Transport details</h2>
+      <p class="muted" style=${{fontSize:12,marginTop:0}}>Please check and complete your son's transport details for ${d.cycle}.</p>
+      <div class="lbl" style=${{marginTop:6}}>Parent/guardian full name</div><input class="in" value=${f.parent_name} onInput=${e=>set('parent_name',e.target.value)}/>
+      <div class="lbl" style=${{marginTop:10}}>Student's full name</div><input class="in" value=${f.student_name} onInput=${e=>set('student_name',e.target.value)}/>
+      ${sel("Student's year group",'year_group',TR_YEARS)}
+      <div class="lbl" style=${{marginTop:10}}>Parent/guardian contact number</div><input class="in" type="tel" value=${f.parent_contact} onInput=${e=>set('parent_contact',e.target.value)}/>
+      <div class="lbl" style=${{marginTop:12}}>Is your son a…</div>
+      <div style=${{display:'flex',gap:8}}>${[['day','Day student'],['boarding','Boarding student']].map(([k,l])=>html`<button key=${k} class="chip" style=${{flex:1,background:f.student_status===k?C.navy:'',color:f.student_status===k?'#fff':''}} onClick=${()=>set('student_status',k)}>${l}</button>`)}</div>
+      ${isDay?html`<div style=${{marginTop:4}}>
+        ${sel('How does he usually travel to school?','day_travel_to',TR_DAY_TO)}
+        ${sel('How does he usually travel home?','day_travel_home',TR_DAY_HOME)}
+        <div class="lbl" style=${{marginTop:10}}>Is the arrangement the same every day?</div>
+        <div style=${{display:'flex',gap:8}}>${[['yes','Yes'],['no','No']].map(([k,l])=>html`<button key=${k} class="chip" style=${{flex:1,background:f.day_same_daily===k?C.navy:'',color:f.day_same_daily===k?'#fff':''}} onClick=${()=>set('day_same_daily',k)}>${l}</button>`)}</div>
+        <div class="lbl" style=${{marginTop:10}}>If someone collects him, who normally collects him?</div><input class="in" value=${f.day_collector} onInput=${e=>set('day_collector',e.target.value)}/>
+      </div>`:''}
+      ${isBoard?html`<div style=${{marginTop:4}}>
+        ${sel('How does he travel home at weekends / holidays?','board_travel_home',TR_BOARD_HOME)}
+        ${sel('Does he usually travel home…','board_frequency',TR_BOARD_FREQ)}
+        ${sel('Does he travel independently or with someone?','board_accompanied',TR_BOARD_ACC)}
+        <div class="lbl" style=${{marginTop:10}}>If someone else collects him, their name and relationship</div><input class="in" value=${f.board_other_collector} onInput=${e=>set('board_other_collector',e.target.value)}/>
+        <div class="lbl" style=${{marginTop:10}}>Any alternative transport arrangements we should know? (optional)</div><textarea class="in" style=${{minHeight:48,resize:'vertical',fontFamily:'inherit'}} value=${f.board_alt_arrangements} onInput=${e=>set('board_alt_arrangements',e.target.value)}></textarea>
+      </div>`:''}
+      <div class="lbl" style=${{marginTop:12}}>Anything else about his transport the school should know? (optional)</div><textarea class="in" style=${{minHeight:48,resize:'vertical',fontFamily:'inherit'}} value=${f.additional_info} onInput=${e=>set('additional_info',e.target.value)}></textarea>
+      <label style=${{display:'flex',gap:8,alignItems:'flex-start',marginTop:12,cursor:'pointer',fontSize:13}}><input type="checkbox" checked=${!!f.confirmed} onChange=${e=>set('confirmed',e.target.checked)} style=${{marginTop:3,transform:'scale(1.2)'}}/><span>I confirm that the information provided is accurate.</span></label>
+      <button class="btn" style=${{marginTop:12}} disabled=${busy||!f.student_status||!f.confirmed} onClick=${submit}>${busy?'Saving…':'Submit transport details'}</button>
+      ${toast&&html`<div style=${{position:'fixed',left:'50%',bottom:24,transform:'translateX(-50%)',background:'#0E1D38',color:'#fff',padding:'10px 16px',borderRadius:999,fontSize:14}}>${toast}</div>`}
+    </div>`}
+  return html`<div class="card" style=${{padding:16,marginBottom:14,borderLeft:'3px solid '+C.gold}}>
+    <h2 class="serif" style=${{color:C.navy,margin:'0 0 2px'}}>🚌 Transport details</h2>
+    <p class="muted" style=${{fontSize:12,marginTop:0}}>Yearly update for ${d.cycle}. Please complete for each son.</p>
+    ${d.sons.map(s=>html`<div key=${s.pupil_id} class="card" style=${{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 12px',marginTop:8}}>
+      <div><b>${s.name}</b><div class="muted" style=${{fontSize:11}}>${s.submission?'Submitted — tap to update':'Not completed yet'}</div></div>
+      <button class="chip" style=${{background:s.submission?'':C.navy,color:s.submission?'':'#fff'}} onClick=${()=>openSon(s)}>${s.submission?'Update':'Fill in'}</button>
+    </div>`)}
+    ${toast&&html`<div style=${{position:'fixed',left:'50%',bottom:24,transform:'translateX(-50%)',background:'#0E1D38',color:'#fff',padding:'10px 16px',borderRadius:999,fontSize:14}}>${toast}</div>`}
+  </div>`}
+function TransportAdmin({profile}){
+  const [d,setD]=useState(null);const [open,setOpen]=useState({});const [busy,setBusy]=useState('');const [toast,setToast]=useState('')
+  const fire=m=>{setToast(m);setTimeout(()=>setToast(''),3600)}
+  async function load(){setD(null);const {data}=await sb.functions.invoke('transport',{body:{action:'list'}});if(data&&data.ok)setD(data);else fire('Could not load')}
+  useEffect(()=>{load()},[])
+  async function apply(pid,fields){setBusy(pid+fields.join());const {data}=await sb.functions.invoke('transport',{body:{action:'apply',pupil_id:pid,fields}});setBusy('');if(data&&data.ok){fire('Applied: '+((data.applied||[]).join(', ')||'nothing'));load()}else fire((data&&data.error)||'Error')}
+  function csv(){if(!d||!d.rows.length){fire('No submissions yet');return}
+    const head=['Cycle','Pupil','Year group','Status','Travel to (day)','Travel home (day)','Same every day','Collector (day)','Travel home (boarding)','Frequency','Accompanied','Other collector + relationship','Alternative arrangements','Additional info','Parent name','Parent contact','Confirmed','Submitted']
+    const fmt=s=>{try{return new Date(s).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(_){return ''}}
+    const out=[head].concat(d.rows.map(r=>[d.cycle,r.pupil_name,r.year_group||'',r.student_status||'',r.day_travel_to||'',r.day_travel_home||'',r.day_same_daily===true?'Yes':r.day_same_daily===false?'No':'',r.day_collector||'',r.board_travel_home||'',r.board_frequency||'',r.board_accompanied||'',r.board_other_collector||'',r.board_alt_arrangements||'',r.additional_info||'',r.parent_name||'',r.parent_contact||'',r.confirmed?'Yes':'No',r.submitted_at?fmt(r.submitted_at):'']))
+    const c=out.map(r=>r.map(x=>'"'+(x==null?'':x).toString().replace(/"/g,'""')+'"').join(',')).join(String.fromCharCode(10))
+    const u=URL.createObjectURL(new Blob(['﻿'+c],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='transport_details_'+d.cycle+'.csv';a.click();URL.revokeObjectURL(u)}
+  if(!d)return html`<div class="muted">Loading transport submissions…</div>`
+  const outstanding=(d.pupils||[]).filter(p=>!p.submitted)
+  return html`<div>
+    <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+      <h2 class="serif" style=${{color:C.navy,margin:0}}>Transport details — ${d.cycle}</h2>
+      <button class="chip" onClick=${csv}>⬇ Download all (CSV)</button>
+    </div>
+    <div class="card" style=${{padding:'10px 13px',margin:'10px 0'}}><b style=${{color:C.navy}}>${d.submitted} of ${d.total}</b> submitted · <b style=${{color:outstanding.length?C.urgent:C.green}}>${outstanding.length}</b> outstanding</div>
+    ${outstanding.length?html`<details style=${{marginBottom:10}}><summary style=${{cursor:'pointer',fontSize:13,color:C.navy}}>Outstanding (${outstanding.length})</summary><div class="muted" style=${{fontSize:12,marginTop:6,lineHeight:1.6}}>${outstanding.map(p=>p.name+' ('+(p.year||'—')+')').join(' · ')}</div></details>`:''}
+    ${d.rows.length===0?html`<div class="card muted" style=${{padding:14}}>No submissions yet for ${d.cycle}.</div>`:d.rows.map(r=>{const isOpen=open[r.id];const isDay=r.student_status==='day'
+      return html`<div key=${r.id} class="card" style=${{padding:'10px 12px',marginBottom:7}}>
+        <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',cursor:'pointer'}} onClick=${()=>setOpen(o=>({...o,[r.id]:!o[r.id]}))}>
+          <div><b style=${{color:C.navy}}>${r.pupil_name}</b><div class="muted" style=${{fontSize:11}}>${r.year_group||'—'} · ${r.student_status==='boarding'?'Boarding':r.student_status==='day'?'Day':'—'}${r.confirmed?' · confirmed':''}</div></div>
+          <span class="chip">${isOpen?'Hide':'View'}</span>
+        </div>
+        ${isOpen?html`<div style=${{marginTop:8,fontSize:13,lineHeight:1.6}}>
+          ${isDay?html`<div><b>To school:</b> ${r.day_travel_to||'—'}</div><div><b>Home:</b> ${r.day_travel_home||'—'}</div><div><b>Same every day:</b> ${r.day_same_daily===true?'Yes':r.day_same_daily===false?'No':'—'}</div><div><b>Collector:</b> ${r.day_collector||'—'}</div>`:html`<div><b>Home (weekends/holidays):</b> ${r.board_travel_home||'—'}</div><div><b>Frequency:</b> ${r.board_frequency||'—'}</div><div><b>Accompanied:</b> ${r.board_accompanied||'—'}</div><div><b>Other collector:</b> ${r.board_other_collector||'—'}</div>${r.board_alt_arrangements?html`<div><b>Alt arrangements:</b> ${r.board_alt_arrangements}</div>`:''}`}
+          ${r.additional_info?html`<div><b>Additional:</b> ${r.additional_info}</div>`:''}
+          <div class="muted" style=${{fontSize:11,marginTop:4}}>By ${r.parent_name||'—'} · ${r.parent_contact||'no number'}</div>
+          <div style=${{borderTop:'1px solid #EEF0F4',marginTop:8,paddingTop:8}}>
+            <div class="lbl">Apply to records</div>
+            <div style=${{display:'flex',gap:6,flexWrap:'wrap',marginTop:4}}>
+              <button class="chip" disabled=${busy===(r.pupil_id+'year')} onClick=${()=>apply(r.pupil_id,['year'])}>Year group → ${r.year_group||'—'}</button>
+              <button class="chip" disabled=${busy===(r.pupil_id+'status')} onClick=${()=>apply(r.pupil_id,['status'])}>Status → ${r.student_status==='boarding'?'Boarding':'Commuter'}</button>
+              <button class="chip" disabled=${busy===(r.pupil_id+'contact')||!r.parent_contact} onClick=${()=>apply(r.pupil_id,['contact'])}>Parent no. → ${r.parent_contact||'—'}</button>
+              <button class="chip" style=${{background:C.navy,color:'#fff'}} disabled=${busy===(r.pupil_id+'yearstatuscontact')} onClick=${()=>apply(r.pupil_id,['year','status','contact'])}>Apply all</button>
+            </div>
+            <div class="muted" style=${{fontSize:10.5,marginTop:4}}>Updates the pupil record (and the parent's saved number). The full details stay here and in the CSV.</div>
+          </div>
+        </div>`:''}
+      </div>`})}
+    ${toast&&html`<div style=${{position:'fixed',left:'50%',bottom:24,transform:'translateX(-50%)',background:'#0E1D38',color:'#fff',padding:'10px 16px',borderRadius:999,fontSize:14}}>${toast}</div>`}
+  </div>`}
 function ParentApp({profile,onSignOut}){
   const [cid,setCid]=useState(undefined);const [toast,setToast]=useState('')
   const fire=m=>{setToast(m);setTimeout(()=>setToast(''),3200)}
@@ -2546,6 +2652,7 @@ function ParentApp({profile,onSignOut}){
       <${SchoolFeed}/>
       <${ParentsMorningCard} profile=${profile}/>
       <${HomeworkCard} profile=${profile}/>
+      <${TransportCard} profile=${profile}/>
       <div style=${{margin:'8px 0 14px'}}><${SchoolCalendar} profile=${profile} canManage=${false}/></div>
       <h2 class="serif" style=${{color:C.navy,margin:'6px 0 2px'}}>Message the school</h2>
       <p class="muted" style=${{fontSize:12,marginTop:0}}>Private — only you and the school office can see this.</p>
