@@ -1619,6 +1619,7 @@ function SickBay({profile,fire}){
   const [editMed,setEditMed]=useState(false);const [mAsthma,setMAsthma]=useState(false);const [mInhaler,setMInhaler]=useState(false);const [mCond,setMCond]=useState('');const [cf,setCf]=useState({})
   const [pf,setPf]=useState({med:'',dose:'',freq:'',outcome:''});const [pfFile,setPfFile]=useState(null);const [pfBusy,setPfBusy]=useState(false)
   const [pr,setPr]=useState({status:'',med:'',dose:''});const [prBusy,setPrBusy]=useState(false)
+  const [epView,setEpView]=useState('all');const [symEdit,setSymEdit]=useState(false);const [se,setSe]=useState({sym:'',presented:'morning'})
   async function loadBoarders(){const {data}=await sb.functions.invoke('illness',{body:{action:'boarders'}});setBoarders((data&&data.boarders)||[])}
   async function loadEps(){const {data}=await sb.functions.invoke('illness',{body:{action:'list'}});setEps((data&&data.rows)||[])}
   useEffect(()=>{loadBoarders();loadEps()},[])
@@ -1646,6 +1647,8 @@ function SickBay({profile,fire}){
   async function changeOutcome(k){if(!detail||k===detail.episode.action)return;setBusy(true)
     const {data,error}=await sb.functions.invoke('illness',{body:{action:'edit',episode_id:openId,ep_action:k}})
     setBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Outcome: '+actLabel(k)+((data&&data.parent_notified)?' · parent notified':''));openEp(openId);loadEps()}
+  async function reopen(){const {data,error}=await sb.functions.invoke('illness',{body:{action:'resolve',episode_id:openId,reopen:true}});if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Case reopened');openEp(openId);loadEps()}
+  async function saveSymEdit(){const {data,error}=await sb.functions.invoke('illness',{body:{action:'edit',episode_id:openId,symptoms:se.sym,presented:se.presented}});if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Updated');setSymEdit(false);openEp(openId);loadEps()}
   function dayReport(){if(!detail)return;const ep=detail.episode;const evs=detail.events||[]
     const w=window.open('','_blank');if(!w){fire('Allow pop-ups to download the report');return}
     const tf=t=>{try{return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}catch(e){return''}}
@@ -1741,18 +1744,24 @@ function SickBay({profile,fire}){
         <button class="chip" onClick=${dayReport}>⬇ Download day report</button>
       </div>
       ${(detail.events&&detail.events.length)?html`<div class="card" style=${{padding:'2px 0',margin:'4px 0'}}>${detail.events.map((ev,i)=>html`<div key=${ev.id||i} style=${{display:'flex',gap:10,padding:'8px 12px',borderTop:i?'1px solid #EEF0F4':'none'}}><span class="muted" style=${{fontSize:11,minWidth:42,fontVariantNumeric:'tabular-nums'}}>${evTime(ev.at)}</span><div style=${{fontSize:12.5}}><b style=${{color:C.navy}}>${ev.actor_name||'—'}</b> · ${ev.detail||''}</div></div>`)}</div>`:html`<div class="card muted" style=${{padding:12}}>No events recorded yet. New steps from here on will appear in order.</div>`}
-      <button class="btn" style=${{marginTop:12,background:C.green}} onClick=${resolve}>Mark recovered / resolved</button>
+      <div class="card" style=${{padding:'10px 12px',margin:'12px 0 0'}}>
+        ${symEdit?html`<div class="lbl">Symptoms</div><textarea class="in" style=${{minHeight:44,resize:'vertical',fontFamily:'inherit'}} value=${se.sym} onInput=${e=>setSe(o=>({...o,sym:e.target.value}))}></textarea>
+          <div class="lbl" style=${{marginTop:8}}>Came in</div><div style=${{display:'flex',gap:6}}>${[['morning','Morning'],['afternoon','Afternoon']].map(([k,l])=>html`<button key=${k} class="chip" style=${{flex:1,background:se.presented===k?C.navy:'',color:se.presented===k?'#fff':''}} onClick=${()=>setSe(o=>({...o,presented:k}))}>${l}</button>`)}</div>
+          <div style=${{display:'flex',gap:6,marginTop:10}}><button class="btn" onClick=${saveSymEdit}>Save</button><button class="chip" onClick=${()=>setSymEdit(false)}>Cancel</button></div>
+        `:html`<button class="chip" onClick=${()=>{setSe({sym:ep.symptoms||'',presented:ep.presented||'morning'});setSymEdit(true)}}>✎ Edit symptoms / came-in</button>`}
+      </div>
+      ${ep.status==='resolved'?html`<button class="btn" style=${{marginTop:12}} onClick=${reopen}>↩ Reopen case</button>`:html`<button class="btn" style=${{marginTop:12,background:C.green}} onClick=${resolve}>Mark recovered / resolved</button>`}
     </div>`
   }
   const breathRaise=sel&&sel.asthma&&breathingRelated(sym)
   return html`<div>
     <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:10}}>
-      <p class="muted" style=${{fontSize:12,margin:0}}>Boarders unwell today. Raise one, then check on him through the day.</p>
-      <button class="btn" onClick=${()=>setShowRaise(!showRaise)}>${showRaise?'Close':'+ Unwell boarder'}</button>
+      <p class="muted" style=${{fontSize:12,margin:0}}>Pupils unwell today — boarders or commuters. Raise one, then check on him through the day.</p>
+      <button class="btn" onClick=${()=>setShowRaise(!showRaise)}>${showRaise?'Close':'+ Unwell pupil'}</button>
     </div>
     ${showRaise&&html`<div class="card" style=${{padding:14,marginBottom:14}}>
-      <div class="lbl">Boarder</div>
-      ${sel?html`<div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:4}}><b>${sel.name}</b><button class="chip" onClick=${()=>setSel(null)}>Change</button></div>`:html`<input class="in" placeholder="Search boarder…" value=${q} onInput=${e=>setQ(e.target.value)}/>${q&&html`<div style=${{marginTop:6}}>${list.map(p=>html`<div key=${p.id} class="card" style=${{display:'flex',justifyContent:'space-between',padding:'7px 11px',marginBottom:5,cursor:'pointer'}} onClick=${()=>pickBoarder(p)}><b>${p.name}</b><span>${p.asthma?html`<span class="tag" style=${{background:'#FBECC9',color:'#8A6D1B',padding:'2px 7px',fontSize:10,marginRight:6}}>Asthma</span>`:''}<span class="muted" style=${{fontSize:11}}>${p.academic_year||''}</span></span></div>`)}</div>`}`}
+      <div class="lbl">Pupil</div>
+      ${sel?html`<div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:4}}><b>${sel.name}${sel.commuter?html`<span class="tag" style=${{background:'#ECEEF4',color:C.navy,padding:'2px 7px',fontSize:10,marginLeft:6}}>Commuter</span>`:''}</b><button class="chip" onClick=${()=>setSel(null)}>Change</button></div>`:html`<input class="in" placeholder="Search any pupil…" value=${q} onInput=${e=>setQ(e.target.value)}/>${q&&html`<div style=${{marginTop:6}}>${list.map(p=>html`<div key=${p.id} class="card" style=${{display:'flex',justifyContent:'space-between',padding:'7px 11px',marginBottom:5,cursor:'pointer'}} onClick=${()=>pickBoarder(p)}><b>${p.name}</b><span>${p.commuter?html`<span class="tag" style=${{background:'#ECEEF4',color:C.navy,padding:'2px 7px',fontSize:10,marginRight:6}}>Commuter</span>`:''}${p.asthma?html`<span class="tag" style=${{background:'#FBECC9',color:'#8A6D1B',padding:'2px 7px',fontSize:10,marginRight:6}}>Asthma</span>`:''}<span class="muted" style=${{fontSize:11}}>${p.academic_year||''}</span></span></div>`)}</div>`}`}
       ${sel&&sel.asthma&&html`<div class="card" style=${{padding:'9px 12px',marginTop:8,background:breathRaise?C.urgentSoft:'#FBECC9',border:'1px solid '+(breathRaise?C.urgent:'#E0B84B')}}><b style=${{color:breathRaise?C.urgent:'#8A6D1B'}}>⚠️ ASTHMA on record${breathRaise?' + breathing/chest symptoms':''}</b><div style=${{fontSize:12,marginTop:3}}>${breathRaise?'Call the doctor — do not default to bed rest.':'If any breathing or chest concern, call the doctor rather than bed rest.'}${sel.inhaler?' Inhaler on record.':''}</div></div>`}
       ${sel&&html`<div style=${{marginTop:8}}><button class="chip" onClick=${()=>setEditMed(!editMed)}>${editMed?'Close':'✎ Medical alerts'}</button>${sel.conditions&&!editMed?html`<span class="muted" style=${{fontSize:11,marginLeft:8}}>${sel.conditions}</span>`:''}</div>`}
       ${sel&&editMed&&html`<div class="card" style=${{padding:'10px 12px',marginTop:8,background:'#F7F9FC'}}>
@@ -1776,17 +1785,21 @@ function SickBay({profile,fire}){
       </div>
       <button class="btn" style=${{marginTop:12}} disabled=${busy||!sel} onClick=${raise}>${busy?'Saving…':'Open sick bay + notify'}</button>
     </div>`}
-    ${eps===null?html`<div class="muted">Loading…</div>`:(eps.length===0?html`<div class="card muted" style=${{padding:14}}>No boarders on sick bay right now.</div>`:eps.map(e=>html`<div key=${e.id} class="card" style=${{padding:'10px 13px',marginBottom:8,cursor:'pointer'}} onClick=${()=>openEp(e.id)}>
-      <div style=${{display:'flex',justifyContent:'space-between',alignItems:'baseline'}}><b style=${{color:C.navy}}>${e.pupil_name}${e.asthma_flagged?' ⚠️':''}</b><span class="muted" style=${{fontSize:11}}>${e.academic_year||''}</span></div>
-      <div style=${{fontSize:12,marginTop:2}}>${actLabel(e.action)}${e.symptoms?' · '+e.symptoms:''}</div>
-      <div class="muted" style=${{fontSize:11,marginTop:2}}>${e.presented?e.presented+' · ':''}${e.action==='sent_home'?'sent home · tap to open':(e.checks_done||0)+'/9 checks · tap to open'}</div>
-    </div>`))}
+    ${eps===null?html`<div class="muted">Loading…</div>`:html`<div>
+      <div style=${{display:'flex',gap:6,marginBottom:8}}>${[['all','All'],['active','Active'],['resolved','Resolved']].map(([k,l])=>html`<button key=${k} class="chip ${epView===k?'on':''}" onClick=${()=>setEpView(k)}>${l}</button>`)}</div>
+      ${(()=>{const show=eps.filter(e=>epView==='all'?true:epView==='active'?e.status!=='resolved':e.status==='resolved');return show.length===0?html`<div class="card muted" style=${{padding:14}}>No one on sick bay ${epView==='resolved'?'resolved recently.':epView==='active'?'right now.':'yet.'}</div>`:show.map(e=>{const resolved=e.status==='resolved';return html`<div key=${e.id} class="card" style=${{padding:'10px 13px',marginBottom:8,cursor:'pointer',borderLeft:'3px solid '+(resolved?C.green:C.gold)}} onClick=${()=>openEp(e.id)}>
+        <div style=${{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8}}><b style=${{color:C.navy}}>${e.pupil_name}${e.asthma_flagged?' ⚠️':''}${e.commuter?html`<span class="tag" style=${{background:'#ECEEF4',color:C.navy,padding:'1px 6px',fontSize:9,marginLeft:6}}>Commuter</span>`:''}</b><span class="tag" style=${{background:resolved?'#E5EEE7':'#FBECC9',color:resolved?C.green:'#8A6D1B',padding:'2px 8px',fontSize:10}}>${resolved?'Resolved':'Open'}</span></div>
+        <div style=${{fontSize:12,marginTop:2}}>${actLabel(e.action)}${e.symptoms?' · '+e.symptoms:''}</div>
+        <div class="muted" style=${{fontSize:11,marginTop:2}}>${e.academic_year?e.academic_year+' · ':''}${e.presented?e.presented+' · ':''}${resolved?'tap to view or reopen':(e.action==='sent_home'?'sent home · tap to open':(e.checks_done||0)+'/9 checks · tap to open')}</div>
+      </div>`})})()}
+    </div>`}
   </div>`
 }
 function Medical({profile}){
   const [mode,setMode]=useState('medication');const [pupils,setPupils]=useState(null)
   const [toast,setToast]=useState('');const fire=m=>{setToast(m);setTimeout(()=>setToast(''),3600)}
   const [q,setQ]=useState('');const [sel,setSel]=useState(null);const [med,setMed]=useState('');const [dose,setDose]=useState('');const [reason,setReason]=useState('');const [pn,setPn]=useState(false);const [mnotes,setMnotes]=useState('');const [busy,setBusy]=useState(false);const [mrows,setMrows]=useState(null)
+  const [medEdit,setMedEdit]=useState(null);const [ef,setEf]=useState({})
   const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
   const [tdate,setTdate]=useState(today);const [slots,setSlots]=useState(null);const [openSlot,setOpenSlot]=useState(null);const [tq,setTq]=useState('');const [tsel,setTsel]=useState(null);const [treason,setTreason]=useState('');const [od,setOd]=useState({})
   async function loadPupils(){const {data}=await sb.from('pupils').select('id,first_name,last_name,academic_year,is_active').order('last_name');setPupils((data||[]).filter(p=>p.is_active!==false))}
@@ -1801,6 +1814,11 @@ function Medical({profile}){
     const {data,error}=await sb.functions.invoke('medical',{body:{action:'med_log',pupil_id:sel.id,medication:med,dose,reason,parent_notified:pn,notes:mnotes}})
     setBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return}
     fire('Medication logged');setSel(null);setQ('');setMed('');setDose('');setReason('');setPn(false);setMnotes('');loadMed()}
+  function startMedEdit(r){setMedEdit(r.id);setEf({medication:r.medication||'',dose:r.dose||'',reason:r.reason||'',notes:r.notes||'',parent_notified:!!r.parent_notified})}
+  async function saveMedEdit(){if(!(ef.medication||'').trim()){fire('Medication cannot be empty');return}
+    const {data,error}=await sb.functions.invoke('medical',{body:{action:'med_update',id:medEdit,medication:ef.medication,dose:ef.dose,reason:ef.reason,notes:ef.notes,parent_notified:ef.parent_notified}})
+    if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Updated');setMedEdit(null);loadMed()}
+  async function delMed(id){const {data,error}=await sb.functions.invoke('medical',{body:{action:'med_delete',id}});if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Deleted');setMedEdit(null);loadMed()}
   async function book(slot){if(!tsel){fire('Pick a pupil');return}
     const {data,error}=await sb.functions.invoke('medical',{body:{action:'triage_book',date:tdate,slot,pupil_id:tsel.id,reason:treason}})
     if(error||(data&&data.error)){fire((data&&data.error)||'Error');return}
@@ -1827,7 +1845,14 @@ function Medical({profile}){
       </div>
       <h3 class="serif" style=${{color:C.navy,margin:'0 0 8px'}}>Recent</h3>
       ${(mrows||[]).length===0&&html`<div class="card muted" style=${{padding:14}}>No medication logged yet.</div>`}
-      ${(mrows||[]).map(r=>html`<div key=${r.id} class="card" style=${{padding:'9px 12px',marginBottom:6}}><div style=${{display:'flex',justifyContent:'space-between'}}><b>${r.pupil_name}</b><span class="muted" style=${{fontSize:11}}>${fmt(r.administered_at)}</span></div><div style=${{fontSize:13,marginTop:2}}>${r.medication}${r.dose?' · '+r.dose:''}${r.reason?' · '+r.reason:''}</div><div class="muted" style=${{fontSize:11,marginTop:2}}>by ${r.given_by||''}${r.parent_notified?' · parent notified':''}</div></div>`)}
+      ${(mrows||[]).map(r=>medEdit===r.id?html`<div key=${r.id} class="card" style=${{padding:'10px 12px',marginBottom:6,border:'1px solid '+C.gold}}>
+        <div style=${{display:'flex',justifyContent:'space-between'}}><b>${r.pupil_name}</b><span class="muted" style=${{fontSize:11}}>${fmt(r.administered_at)}</span></div>
+        <div style=${{display:'flex',gap:8,marginTop:6}}><div style=${{flex:1}}><div class="lbl">Medication</div><input class="in" value=${ef.medication} onInput=${e=>setEf(o=>({...o,medication:e.target.value}))}/></div><div style=${{flex:1}}><div class="lbl">Dose</div><input class="in" value=${ef.dose} onInput=${e=>setEf(o=>({...o,dose:e.target.value}))}/></div></div>
+        <div class="lbl" style=${{marginTop:8}}>Reason</div><input class="in" value=${ef.reason} onInput=${e=>setEf(o=>({...o,reason:e.target.value}))}/>
+        <div class="lbl" style=${{marginTop:8}}>Notes</div><textarea class="in" style=${{minHeight:40,resize:'vertical',fontFamily:'inherit'}} value=${ef.notes} onInput=${e=>setEf(o=>({...o,notes:e.target.value}))}></textarea>
+        <button class="chip" style=${{marginTop:8,background:ef.parent_notified?C.green:'',color:ef.parent_notified?'#fff':''}} onClick=${()=>setEf(o=>({...o,parent_notified:!o.parent_notified}))}>${ef.parent_notified?'✓ ':''}Parent notified</button>
+        <div style=${{display:'flex',gap:6,marginTop:10,alignItems:'center',flexWrap:'wrap'}}><button class="btn" onClick=${saveMedEdit}>Save changes</button><button class="chip" onClick=${()=>setMedEdit(null)}>Cancel</button>${profile.role==='admin'?html`<button class="chip" style=${{color:C.urgent,marginLeft:'auto'}} onClick=${()=>delMed(r.id)}>Delete</button>`:''}</div>
+      </div>`:html`<div key=${r.id} class="card" style=${{padding:'9px 12px',marginBottom:6}}><div style=${{display:'flex',justifyContent:'space-between'}}><b>${r.pupil_name}</b><span class="muted" style=${{fontSize:11}}>${fmt(r.administered_at)}</span></div><div style=${{fontSize:13,marginTop:2}}>${r.medication}${r.dose?' · '+r.dose:''}${r.reason?' · '+r.reason:''}</div><div style=${{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:2}}><span class="muted" style=${{fontSize:11}}>by ${r.given_by||''}${r.parent_notified?' · parent notified':''}</span><button class="chip" style=${{fontSize:11,padding:'2px 8px'}} onClick=${()=>startMedEdit(r)}>✎ Edit</button></div></div>`)}
     </div>`}
     ${mode==='triage'&&html`<div>
       <p class="muted" style=${{fontSize:12,marginTop:0}}>Non-emergency clinic with Dr Suhel Ahmed, 5:30–6:30pm. Book a pupil into a slot with the reason; record the outcome after.</p>
