@@ -4,13 +4,16 @@
 //   save  : upsert a pupil's follow-up record (parents notified, reason, outcome, review).
 //   clear : remove a pupil's follow-up record.
 // Attendance basis mirrors the League: a day is "attended" if the pupil was present OR late in
-// ANY morning/afternoon session that day. % = days attended ÷ days with a register.
+// ANY morning/afternoon/period session that day. % = days attended / days with a register.
 // Persistent absence = below 90% (DfE statutory); severe = below 50%.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
+// A pupil needs at least MIN_DAYS registered days in the month to appear in either list. A boy
+// who starts near the end of a month has too few registers to judge, so he is left out that
+// month and begins to count from the next month.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "content-type": "application/json" } });
 const YEAR_ORDER = ["Year 7", "Year 8", "Year 9", "Year 10", "Year 11", "Post-16", "Over-18"];
-const MIN_DAYS = 5; // ignore pupils with too few registers to judge
+const MIN_DAYS = 15; // a pupil needs at least this many registered days in the month to count; late-starters begin next month
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -63,10 +66,10 @@ Deno.serve(async (req) => {
     const { data: pupils } = await svc.from("pupils").select("id,first_name,last_name,academic_year,morning_class").eq("is_active", true);
     const pmap: Record<string, any> = {}; (pupils ?? []).forEach((p: any) => (pmap[p.id] = p));
 
-    // page through the month's morning/afternoon marks
+    // page through the month's morning/afternoon/period marks
     let rows: any[] = []; let off = 0;
     while (true) {
-      const { data, error } = await svc.from("attendance").select("pupil_id,status,on_date,phase").in("phase", ["morning", "afternoon"]).gte("on_date", from).lt("on_date", next).range(off, off + 999);
+      const { data, error } = await svc.from("attendance").select("pupil_id,status,on_date,phase").in("phase", ["morning", "afternoon", "p1", "p2", "p3", "p4"]).gte("on_date", from).lt("on_date", next).range(off, off + 999);
       if (error || !data || !data.length) break;
       rows = rows.concat(data); if (data.length < 1000) break; off += 1000;
     }
@@ -93,8 +96,9 @@ Deno.serve(async (req) => {
     const yIdx = (y: string) => { const i = YEAR_ORDER.indexOf(y); return i < 0 ? 99 : i; };
     const nm = (p: any) => `${p.first_name} ${p.last_name}`.trim();
 
-    // 100% roll — attended every registered day (lates still count as present)
-    const honour = Object.keys(agg).filter((pid) => agg[pid].total > 0 && agg[pid].present === agg[pid].total)
+    // 100% roll — attended every registered day (lates still count as present).
+    // Needs at least MIN_DAYS registered days, so a late-starter is not counted this month.
+    const honour = Object.keys(agg).filter((pid) => agg[pid].total >= MIN_DAYS && agg[pid].present === agg[pid].total)
       .map((pid) => { const p = pmap[pid]; const lates = lateCount[pid] || 0; return { pupil_id: pid, name: nm(p), year: p.academic_year || "", class: p.morning_class || "", days: agg[pid].total, lates, perfect: lates === 0 }; })
       .sort((a, b) => yIdx(a.year) - yIdx(b.year) || a.name.localeCompare(b.name));
 

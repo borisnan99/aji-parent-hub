@@ -1,4 +1,4 @@
-// medical — medication administration log + non-emergency triage clinic (first responder: Luqman Amla).
+// medical — medication administration log (add/edit/delete) + non-emergency triage clinic.
 // Triage slots 17:30–18:20 (10-min), clinic 5:30–6:30pm. Access: admins + boarding team.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.5";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -14,26 +14,18 @@ Deno.serve(async (req) => {
     const { data: { user } } = await asUser.auth.getUser();
     if (!user) return json({ error: "not signed in" }, 401);
     const { data: meRow } = await svc.from("profiles").select("role,full_name,roles,is_active").eq("id", user.id).single();
-    // Only active staff/admin accounts can hold any of the permissions below, and email allow-lists are matched
-    // against the verified auth email — profiles.email/full_name are user-editable and must not grant access.
     const me: any = meRow && ["admin", "staff"].includes(meRow.role) && meRow.is_active !== false ? { ...meRow, email: user.email ?? "" } : null;
     const nm = (me?.full_name || "").trim().toLowerCase();
     if (!me || !(me.role === "admin" || (me.roles || []).includes("medical") || BOARD_TEAM.includes(nm))) return json({ error: "not permitted" }, 403);
     const body = await req.json().catch(() => ({}));
     const action = body.action || "med_list";
 
-    // Accountability: record access to / changes of medical records (no health details are stored in the log).
     const audit = (a: string, entity_id?: string | null, metadata?: any) =>
       svc.from("audit_log").insert({ actor_id: user.id, action: a, entity_type: "medical", entity_id: entity_id ?? null, metadata: metadata ?? null }).then(() => {}, () => {});
 
     async function pupilMap(ids: string[]) {
       const u = [...new Set(ids.filter(Boolean))]; const m: Record<string, any> = {};
       if (u.length) { const { data } = await svc.from("pupils").select("id,first_name,last_name,academic_year").in("id", u); (data ?? []).forEach((p: any) => (m[p.id] = p)); }
-      return m;
-    }
-    async function nameMap(ids: string[]) {
-      const u = [...new Set(ids.filter(Boolean))]; const m: Record<string, string> = {};
-      if (u.length) { const { data } = await svc.from("profiles").select("id,full_name").in("id", u); (data ?? []).forEach((p: any) => (m[p.id] = p.full_name)); }
       return m;
     }
 
@@ -53,6 +45,31 @@ Deno.serve(async (req) => {
       const out = (rows ?? []).map((r: any) => ({ ...r, pupil_name: pm[r.pupil_id] ? `${pm[r.pupil_id].first_name} ${pm[r.pupil_id].last_name}` : "(unknown)", academic_year: pm[r.pupil_id]?.academic_year || "" }));
       await audit("medical.view_med_log", null, { count: out.length });
       return json({ ok: true, rows: out });
+    }
+    if (action === "med_update") {
+      const id = body.id; if (!id) return json({ error: "id required" }, 400);
+      const { data: ex } = await svc.from("medication_log").select("logged_by").eq("id", id).maybeSingle();
+      if (!ex) return json({ error: "entry not found" }, 404);
+      if (!(me.role === "admin" || ex.logged_by === user.id)) return json({ error: "you can only edit your own entries" }, 403);
+      const upd: any = {};
+      if (body.medication !== undefined) { const m = (body.medication || "").trim(); if (!m) return json({ error: "medication cannot be empty" }, 400); upd.medication = m; }
+      if (body.dose !== undefined) upd.dose = (body.dose || "").trim() || null;
+      if (body.reason !== undefined) upd.reason = (body.reason || "").trim() || null;
+      if (body.notes !== undefined) upd.notes = (body.notes || "").trim() || null;
+      if (body.parent_notified !== undefined) upd.parent_notified = body.parent_notified === true;
+      if (!Object.keys(upd).length) return json({ error: "nothing to update" }, 400);
+      const { error } = await svc.from("medication_log").update(upd).eq("id", id);
+      if (error) return json({ error: error.message }, 500);
+      await audit("medical.med_edit", id, null);
+      return json({ ok: true });
+    }
+    if (action === "med_delete") {
+      const id = body.id; if (!id) return json({ error: "id required" }, 400);
+      if (me.role !== "admin") return json({ error: "only an admin can delete a medication entry" }, 403);
+      const { error } = await svc.from("medication_log").delete().eq("id", id);
+      if (error) return json({ error: error.message }, 500);
+      await audit("medical.med_delete", id, null);
+      return json({ ok: true });
     }
     if (action === "audit") {
       const { data: rows } = await svc.from("audit_log").select("*").eq("entity_type", "medical").order("created_at", { ascending: false }).limit(100);
