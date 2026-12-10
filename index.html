@@ -1619,7 +1619,7 @@ function SickBay({profile,fire}){
   const [editMed,setEditMed]=useState(false);const [mAsthma,setMAsthma]=useState(false);const [mInhaler,setMInhaler]=useState(false);const [mCond,setMCond]=useState('');const [cf,setCf]=useState({})
   const [pf,setPf]=useState({med:'',dose:'',freq:'',outcome:''});const [pfFile,setPfFile]=useState(null);const [pfBusy,setPfBusy]=useState(false)
   const [pr,setPr]=useState({status:'',med:'',dose:''});const [prBusy,setPrBusy]=useState(false)
-  const [epView,setEpView]=useState('all');const [symEdit,setSymEdit]=useState(false);const [se,setSe]=useState({sym:'',presented:'morning'})
+  const [epView,setEpView]=useState('all');const [symEdit,setSymEdit]=useState(false);const [se,setSe]=useState({sym:'',presented:'morning'});const [tEdit,setTEdit]=useState({})
   async function loadBoarders(){const {data}=await sb.functions.invoke('illness',{body:{action:'boarders'}});setBoarders((data&&data.boarders)||[])}
   async function loadEps(){const {data}=await sb.functions.invoke('illness',{body:{action:'list'}});setEps((data&&data.rows)||[])}
   useEffect(()=>{loadBoarders();loadEps()},[])
@@ -1632,9 +1632,14 @@ function SickBay({profile,fire}){
     const {data,error}=await sb.functions.invoke('illness',{body:{action:'raise',pupil_id:sel.id,presented,symptoms:sym,ep_action:act,action_notes:actNotes,raised_by:raisedBy,notify_parent:nParent,notify_teachers:nTeach,asthma_flagged:!!sel.asthma}})
     setBusy(false);if(error||(data&&data.error)){fire((data&&data.error)||'Error');return}
     fire('Opened · '+(data.teachers_notified||0)+' staff'+(data.parent_notified?' + parent':'')+' notified');setShowRaise(false);setSel(null);setQ('');setSym('');setAct('bed_rest');setActNotes('');setPresented('morning');loadEps()}
+  const slotDefTime=slot=>/^\d\d:\d\d$/.test(slot)?slot:new Date().toTimeString().slice(0,5)
+  function mkCheckAt(slot,t){const base=(detail&&detail.episode&&detail.episode.on_date)||new Date().toISOString().slice(0,10);try{return new Date(base+'T'+(t||slotDefTime(slot))+':00').toISOString()}catch(e){return new Date().toISOString()}}
   async function saveCheck(slot){const d=cf[slot]||{};if(!d.checked_by){fire('Choose who is checking');return}
     const {data,error}=await sb.functions.invoke('illness',{body:{action:'check_save',episode_id:openId,slot,checked_by:d.checked_by,same:d.same===true,ate:d.ate||'',notes:d.notes||''}})
-    if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Check saved');setCf(o=>({...o,[slot]:{}}));openEp(openId)}
+    if(error||(data&&data.error)){fire((data&&data.error)||'Error');return}
+    await sb.functions.invoke('illness-check-time',{body:{episode_id:openId,slot,checked_at:mkCheckAt(slot,d.at)}})
+    fire('Check saved');setCf(o=>({...o,[slot]:{}}));openEp(openId)}
+  async function saveCheckTime(slot){const t=tEdit[slot];if(!t){fire('Pick a time');return};const {data,error}=await sb.functions.invoke('illness-check-time',{body:{episode_id:openId,slot,checked_at:mkCheckAt(slot,t)}});if(error||(data&&data.error)){fire((data&&data.error)||'Error');return};fire('Time updated');setTEdit(o=>{const n={...o};delete n[slot];return n});openEp(openId)}
   async function resolve(){const {data,error}=await sb.functions.invoke('illness',{body:{action:'resolve',episode_id:openId}});if(!(error||(data&&data.error))){fire('Marked resolved');setOpenId(null);setDetail(null);loadEps()}}
   async function sendPharmacy(){if(!pf.med.trim()){fire('Add the medication');return};setPfBusy(true)
     let photo_path=null
@@ -1728,14 +1733,17 @@ function SickBay({profile,fire}){
       ${!noChecks&&html`<h3 class="serif" style=${{color:C.navy,margin:'0 0 8px'}}>Checks through the day</h3>`}
       ${noChecks?html`<div class="card" style=${{padding:14,margin:'4px 0'}}>${ep.action==='sent_home'?'🏠 Sent home to rest — no daily checks needed.':'🎒 Sent to class — no daily checks needed. Staff and parents were told to keep an eye on him.'} Mark resolved when confirmed.</div>`:SICK_SLOTS.map(([slot,lbl])=>{const done=ch[slot];const d=cf[slot]||{};const isLunch=slot==='12:00'
         return html`<div key=${slot} class="card" style=${{padding:'9px 12px',marginBottom:7,borderLeft:'3px solid '+(done?C.green:'#D9DEE8')}}>
-          <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>${lbl}</b>${done?html`<span class="tag" style=${{background:'#E5EEE7',color:C.green,padding:'2px 8px',fontSize:11}}>✓ ${done.checked_by_name||''}</span>`:''}</div>
-          ${done?html`<div style=${{fontSize:12,marginTop:3}}>${done.same?'Everything the same. ':''}${done.ate?('Ate: '+done.ate+'. '):''}${done.notes||''}</div>`:html`<div style=${{marginTop:7}}>
+          <div style=${{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>${lbl}</b>${done?html`<span class="tag" style=${{background:'#E5EEE7',color:C.green,padding:'2px 8px',fontSize:11}}>✓ ${done.checked_by_name||''}${done.checked_at?' · '+evTime(done.checked_at):''}</span>`:''}</div>
+          ${done?html`<div style=${{fontSize:12,marginTop:3}}>${done.same?'Everything the same. ':''}${done.ate?('Ate: '+done.ate+'. '):''}${done.notes||''}</div>
+            ${tEdit[slot]!==undefined?html`<div style=${{display:'flex',gap:6,marginTop:6,alignItems:'center',flexWrap:'wrap'}}><span class="lbl" style=${{margin:0}}>Logged at</span><input class="in" type="time" style=${{maxWidth:120}} value=${tEdit[slot]} onInput=${e=>setTEdit(o=>({...o,[slot]:e.target.value}))}/><button class="btn" style=${{padding:'6px 12px'}} onClick=${()=>saveCheckTime(slot)}>Save time</button><button class="chip" onClick=${()=>setTEdit(o=>{const n={...o};delete n[slot];return n})}>Cancel</button></div>`:html`<button class="chip" style=${{marginTop:6,fontSize:11,padding:'2px 8px'}} onClick=${()=>setTEdit(o=>({...o,[slot]:done.checked_at?evTime(done.checked_at):slotDefTime(slot)}))}>✎ Edit logged time</button>`}
+          `:html`<div style=${{marginTop:7}}>
             <select class="in" value=${d.checked_by||''} onChange=${e=>setCf(o=>({...o,[slot]:{...(o[slot]||{}),checked_by:e.target.value}}))}><option value="">— who is checking —</option>${SICK_CHECKERS.map(c=>html`<option key=${c[0]} value=${c[0]}>${c[1]}</option>`)}</select>
             <div style=${{display:'flex',gap:6,marginTop:7,flexWrap:'wrap'}}>
               <button class="chip" style=${{background:d.same?C.green:'',color:d.same?'#fff':''}} onClick=${()=>setCf(o=>({...o,[slot]:{...(o[slot]||{}),same:!d.same}}))}>${d.same?'✓ ':''}Everything the same</button>
               ${isLunch?html`<button class="chip" style=${{background:d.ate==='Yes'?C.green:(d.ate==='No'?C.urgent:''),color:(d.ate==='Yes'||d.ate==='No')?'#fff':''}} onClick=${()=>setCf(o=>({...o,[slot]:{...(o[slot]||{}),ate:d.ate==='Yes'?'No':(d.ate==='No'?'':'Yes')}}))}>${d.ate==='Yes'?'✓ Ate':d.ate==='No'?'✗ Not eaten':'Eaten?'}</button>`:''}
             </div>
             <textarea class="in" style=${{minHeight:40,resize:'vertical',fontFamily:'inherit',marginTop:7}} placeholder="Any change or note (optional)" value=${d.notes||''} onInput=${e=>setCf(o=>({...o,[slot]:{...(o[slot]||{}),notes:e.target.value}}))}></textarea>
+            <div style=${{display:'flex',gap:8,marginTop:7,alignItems:'center',flexWrap:'wrap'}}><span class="lbl" style=${{margin:0}}>Time of check</span><input class="in" type="time" style=${{maxWidth:120}} value=${d.at??slotDefTime(slot)} onInput=${e=>setCf(o=>({...o,[slot]:{...(o[slot]||{}),at:e.target.value}}))}/></div>
             <button class="btn" style=${{marginTop:7}} disabled=${!d.checked_by} onClick=${()=>saveCheck(slot)}>Save check</button>
           </div>`}
         </div>`})}
